@@ -24,6 +24,7 @@ app.use('/api/ngo',      require('./routes/ngo'));
 app.use('/api/ngos',     require('./routes/ngo'));
 app.use('/api/media',    require('./routes/media'));
 app.use('/api/translate', require('./routes/translate'));
+app.use('/api/chat',     require('./routes/chat'));
 
 // Swagger Interactive Testing Platform
 const swaggerUi = require('swagger-ui-express');

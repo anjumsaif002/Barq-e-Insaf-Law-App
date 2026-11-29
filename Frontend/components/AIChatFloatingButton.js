@@ -25,6 +25,17 @@ import * as Linking from 'expo-linking';
 import { subscribeToChat, closeAIChat } from '../constants/chatBotStore';
 import { getDevHost } from '../constants/api';
 
+const getChatbotBaseUrl = () => {
+  if (process.env.EXPO_PUBLIC_CHATBOT_URL) {
+    return process.env.EXPO_PUBLIC_CHATBOT_URL.replace(/\/$/, '');
+  }
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL.replace(/\/api\/?$/, '');
+  }
+  const host = getDevHost();
+  return `http://${host}:5000`;
+};
+
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function AIChatFloatingButton() {
@@ -61,8 +72,7 @@ export default function AIChatFloatingButton() {
   // Open Full PDF in Browser / Viewer
   const openPdf = async (source) => {
     if (!source || !source.source) return;
-    const host = getDevHost();
-    const chatbotBase = (process.env.EXPO_PUBLIC_CHATBOT_URL || `http://${host}:5001`).replace(/\/$/, '');
+    const chatbotBase = getChatbotBaseUrl();
     const pageParam = source.page && source.page !== 'N/A' ? `#page=${source.page}` : '';
     const url = `${chatbotBase}/api/pdf/${encodeURIComponent(source.source)}${pageParam}`;
     try {
@@ -155,9 +165,8 @@ export default function AIChatFloatingButton() {
     setLoading(true);
 
     try {
-      // Automatically detect the laptop's IP address so it works on any Wi-Fi, or use production URL!
-      const host = getDevHost();
-      const chatbotBase = (process.env.EXPO_PUBLIC_CHATBOT_URL || `http://${host}:5001`).replace(/\/$/, '');
+      // Use dynamic production URL on Vercel or local host
+      const chatbotBase = getChatbotBaseUrl();
       
       const response = await fetch(`${chatbotBase}/api/chat`, {
         method: 'POST',
