@@ -37,7 +37,7 @@ router.post('/', async (req, res) => {
 
     const result = await askLegalQuestion({
       question: message,
-      model: model || 'llama-3.3-70b-versatile',
+      model: model || 'qwen/qwen3.8-27b',
       temperature: temperature !== undefined ? Number(temperature) : 0.3,
       language: language || 'Auto-Detect'
     });

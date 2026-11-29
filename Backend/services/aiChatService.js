@@ -262,7 +262,7 @@ ${question}`;
         body: JSON.stringify({
           model: model || 'qwen/qwen3.8-27b',
           temperature: temperature || 0.3,
-          max_tokens: 850,
+          max_tokens: 450,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userMessage }
