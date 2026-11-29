@@ -44,4 +44,8 @@ app.get('/', (req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Barq-e-Insaf API server online on port ${PORT} [db ready]`));
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => console.log(`Barq-e-Insaf API server online on port ${PORT} [db ready]`));
+}
+
+module.exports = app;

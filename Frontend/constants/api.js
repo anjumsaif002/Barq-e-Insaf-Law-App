@@ -35,8 +35,17 @@ const getDevHost = () => {
   return '192.168.156.161';
 };
 
-const host = getDevHost();
-const BASE_URL = `http://${host}:5000/api`;
+const PROD_API_URL = process.env.EXPO_PUBLIC_API_URL;
+
+const getBaseUrl = () => {
+  if (PROD_API_URL) {
+    return PROD_API_URL.endsWith('/api') ? PROD_API_URL : `${PROD_API_URL.replace(/\/$/, '')}/api`;
+  }
+  const host = getDevHost();
+  return `http://${host}:5000/api`;
+};
+
+const BASE_URL = getBaseUrl();
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -48,9 +57,11 @@ const api = axios.create({
 
 // Dynamic interceptor to ensure requests always use current active host and auth token
 api.interceptors.request.use((config) => {
-  const currentHost = getDevHost();
-  if (currentHost && config.baseURL && !config.baseURL.includes(currentHost)) {
-    config.baseURL = `http://${currentHost}:5000/api`;
+  if (!PROD_API_URL) {
+    const currentHost = getDevHost();
+    if (currentHost && config.baseURL && !config.baseURL.includes(currentHost)) {
+      config.baseURL = `http://${currentHost}:5000/api`;
+    }
   }
   const token = getToken();
   if (token && !config.headers.Authorization) {
