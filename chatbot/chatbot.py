@@ -8,11 +8,19 @@ from chromadb.utils import embedding_functions
 load_dotenv()
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
-# Retrieve API key
-api_key = os.getenv("GROQ_API_KEY")
-client = None
-if api_key:
-    client = Groq(api_key=api_key)
+def get_groq_api_keys():
+    keys = []
+    combined = os.getenv("GROQ_API_KEYS", "")
+    if combined:
+        for k in combined.split(","):
+            cleaned = k.strip()
+            if cleaned and cleaned not in keys:
+                keys.append(cleaned)
+    for var in ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_FALLBACK"]:
+        val = os.getenv(var, "").strip()
+        if val and val not in keys:
+            keys.append(val)
+    return keys
 
 CHROMA_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "chroma_db"))
 chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
@@ -140,16 +148,12 @@ def ask_legal_question(question, model_name="qwen/qwen3.8-27b", temperature=0.3,
     """
     Retrieves law chunks, queries the Groq API model, and returns a structured response with exact citations.
     """
-    global client
-    if not client:
-        api_key = os.getenv("GROQ_API_KEY")
-        if api_key:
-            client = Groq(api_key=api_key)
-        else:
-            return {
-                "answer": "Error: GROQ_API_KEY is not configured in .env. Please set your key.",
-                "sources": []
-            }
+    api_keys = get_groq_api_keys()
+    if not api_keys:
+        return {
+            "answer": "Error: No GROQ_API_KEY configured in environment.",
+            "sources": []
+        }
 
     # Determine response language
     if not language or language == "Auto-Detect":
@@ -220,30 +224,37 @@ User's Question:
 {question}
 """
 
-    try:
-        response = client.chat.completions.create(
-            model=model_name,
-            max_tokens=850,
-            temperature=temperature,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}
-            ]
-        )
-        raw_answer = response.choices[0].message.content or ""
-        answer = clean_legal_text(raw_answer)
-        return {
-            "answer": answer,
-            "sources": formatted_sources,
-            "detected_language": target_language
-        }
-    except Exception as e:
-        print(f"Error querying Groq LLM: {e}")
-        return {
-            "answer": f"Error communicating with AI service: {str(e)}",
-            "sources": formatted_sources,
-            "detected_language": target_language
-        }
+    last_error = None
+    for idx, key in enumerate(api_keys):
+        try:
+            temp_client = Groq(api_key=key)
+            response = temp_client.chat.completions.create(
+                model=model_name,
+                max_tokens=850,
+                temperature=temperature,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_message}
+                ]
+            )
+            raw_answer = response.choices[0].message.content or ""
+            answer = clean_legal_text(raw_answer)
+            return {
+                "answer": answer,
+                "sources": formatted_sources,
+                "detected_language": target_language
+            }
+        except Exception as e:
+            last_error = e
+            print(f"[Groq Failover] Key #{idx + 1} ({key[:8]}...) error: {e}. Trying fallback key...")
+            continue
+
+    print(f"All {len(api_keys)} Groq API keys failed. Last error: {last_error}")
+    return {
+        "answer": f"Error communicating with AI service: {str(last_error)}",
+        "sources": formatted_sources,
+        "detected_language": target_language
+    }
 
 if __name__ == "__main__":
     print("=== Barq-e-Insaf Multilingual Legal AI Test ===")

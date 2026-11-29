@@ -62,8 +62,9 @@ export default function AIChatFloatingButton() {
   const openPdf = async (source) => {
     if (!source || !source.source) return;
     const host = getDevHost();
+    const chatbotBase = (process.env.EXPO_PUBLIC_CHATBOT_URL || `http://${host}:5001`).replace(/\/$/, '');
     const pageParam = source.page && source.page !== 'N/A' ? `#page=${source.page}` : '';
-    const url = `http://${host}:5001/api/pdf/${encodeURIComponent(source.source)}${pageParam}`;
+    const url = `${chatbotBase}/api/pdf/${encodeURIComponent(source.source)}${pageParam}`;
     try {
       await WebBrowser.openBrowserAsync(url);
     } catch (err) {
@@ -154,10 +155,11 @@ export default function AIChatFloatingButton() {
     setLoading(true);
 
     try {
-      // Automatically detect the laptop's IP address so it works on any Wi-Fi!
+      // Automatically detect the laptop's IP address so it works on any Wi-Fi, or use production URL!
       const host = getDevHost();
+      const chatbotBase = (process.env.EXPO_PUBLIC_CHATBOT_URL || `http://${host}:5001`).replace(/\/$/, '');
       
-      const response = await fetch(`http://${host}:5001/api/chat`, {
+      const response = await fetch(`${chatbotBase}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: userQuery, model: 'qwen/qwen3.8-27b', temperature: 0.3, language: 'Auto-Detect' }),
