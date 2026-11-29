@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true
+  },
+  "include": ["server.js", "controllers/**/*", "routes/**/*", "services/**/*", "middleware/**/*", "utils/**/*", "config/**/*", "dto/**/*", "domain/**/*"],
+  "exclude": ["node_modules", "../Frontend", "../chatbot"]
+}

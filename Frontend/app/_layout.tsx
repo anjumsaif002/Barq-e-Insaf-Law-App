@@ -1,4 +1,5 @@
 import '../constants/i18n';
+import { Platform, View, StyleSheet } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -11,6 +12,54 @@ import LanguageFloatingButton from '../components/LanguageFloatingButton';
 import { ThemeProvider as AppThemeProvider, useAppTheme } from '../context/ThemeContext';
 import { AlertProvider } from '../context/AlertContext';
 import { LanguageModalProvider } from '../context/LanguageModalContext';
+
+// Ensure global web viewport containment & graceful chunk reload on web
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const viewportMeta = document.querySelector('meta[name="viewport"]');
+  if (viewportMeta) {
+    viewportMeta.setAttribute(
+      'content',
+      'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+    );
+  }
+
+  const styleId = 'barq-global-web-lock';
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.innerHTML = `
+      html, body {
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background-color: #0A0402 !important;
+        touch-action: pan-y !important;
+      }
+      #root {
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        background-color: #0A0402 !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('error', (event) => {
+      if (
+        event?.message &&
+        (event.message.includes('Loading chunk') ||
+          event.message.includes('failed to fetch') ||
+          event.message.includes('dynamically imported module'))
+      ) {
+        window.location.reload();
+      }
+    });
+  }
+}
 
 function NavigationRoot() {
   const { isDark } = useAppTheme();
@@ -55,10 +104,21 @@ export default function RootLayout() {
       <AppThemeProvider>
         <AlertProvider>
           <LanguageModalProvider>
-            <NavigationRoot />
+            <View style={styles.appContainer}>
+              <NavigationRoot />
+            </View>
           </LanguageModalProvider>
         </AlertProvider>
       </AppThemeProvider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  appContainer: {
+    flex: 1,
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
+  },
+});

@@ -419,7 +419,10 @@ export default function RoleSelectScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: '100%',
     backgroundColor: '#0C0502',
+    overflow: 'hidden',
   },
   safeArea: {
     flex: 1,
@@ -428,6 +431,7 @@ const styles = StyleSheet.create({
   ambientHalo: {
     position: 'absolute',
     borderRadius: 999,
+    overflow: 'hidden',
   },
 
   // ── HEADER ──
