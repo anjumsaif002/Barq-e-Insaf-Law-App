@@ -52,7 +52,7 @@ export default function AIChatFloatingButton() {
     {
       id: '1',
       sender: 'ai',
-      text: 'السلام علیکم! I am your Barq-e-Insaf AI Legal Assistant. Ask me any Pakistan legal law question in Urdu, Sindhi, or English!',
+      text: `السلام علیکم!\nI am your Barq-e-Insaf AI Legal Assistant. Ask me any Pakistan legal law question in Urdu, Sindhi, or English!`,
     },
   ]);
 
@@ -102,6 +102,9 @@ export default function AIChatFloatingButton() {
       const isBullet = trimmed.startsWith('* ') || trimmed.startsWith('- ') || trimmed.startsWith('• ');
       const displayLine = isBullet ? `•  ${trimmed.substring(2)}` : line;
 
+      // Check if this line is Urdu / Sindhi / Arabic script
+      const isRTL = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(trimmed);
+
       // Split line by bold tags (**bold**)
       const parts = displayLine.split(/(\*\*.*?\*\*)/g);
 
@@ -113,6 +116,7 @@ export default function AIChatFloatingButton() {
             isUser ? styles.userMsgText : styles.aiMsgText,
             isHeading && styles.headingLine,
             isBullet && styles.bulletLine,
+            { textAlign: isRTL ? 'right' : 'left', writingDirection: isRTL ? 'rtl' : 'ltr' }
           ]}
         >
           {parts.map((part, partIdx) => {
@@ -435,8 +439,23 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.6,
   },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.75)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#0F172A', borderTopLeftRadius: 28, borderTopRightRadius: 28, height: SCREEN_HEIGHT * 0.84 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    width: '100%',
+  },
+  modalCard: {
+    backgroundColor: '#0F172A',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    height: SCREEN_HEIGHT * 0.84,
+    width: '100%',
+    maxWidth: 580,
+    alignSelf: 'center',
+    overflow: 'hidden',
+  },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#020617', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerBadge: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' },
@@ -450,6 +469,7 @@ const styles = StyleSheet.create({
   msgBubble: { maxWidth: '88%', padding: 14, borderRadius: 18, marginBottom: 10 },
   userBubble: { alignSelf: 'flex-end', backgroundColor: '#2563eb', borderBottomRightRadius: 4 },
   aiBubble: { alignSelf: 'flex-start', backgroundColor: '#1E293B', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: '#334155' },
+  msgText: { fontSize: 13.5, lineHeight: 21 },
   userMsgText: { color: '#ffffff', fontSize: 13.5, lineHeight: 21 },
   aiMsgText: { color: '#e2e8f0', fontSize: 13.5, lineHeight: 21 },
   boldText: { fontWeight: '700', color: '#f8fafc' },
