@@ -53,7 +53,6 @@ export const userData = {
 };
 
 // ── 2. LAWYERS DIRECTORY (INITIAL CACHE FOR INSTANT ZERO-LATENCY LOAD) ──
-export const lawyers = [];
 const _legacy_lawyers = [
   {
     id: '6',
@@ -130,9 +129,9 @@ const _legacy_lawyers = [
     color: '#0F2744',
   },
 ];
+export const lawyers = [..._legacy_lawyers];
 
 // ── 3. NGOS & MEDIA DIRECTORY (INITIAL CACHE) ──
-export const ngos = [];
 const _legacy_ngos = [
   {
     id: '1',
@@ -159,9 +158,26 @@ const _legacy_ngos = [
     initials: 'LA',
   },
 ];
+export const ngos = [..._legacy_ngos];
 
 // ── 4. CITIZEN CASES ──
 export const activeCases = [];
+
+// Try hydrating activeCases immediately from local storage for zero-latency instant render
+(async () => {
+  try {
+    const cached = await safeStorage.getItem('@barqeinsaf_cached_cases');
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0 && activeCases.length === 0) {
+        activeCases.push(...parsed);
+        userData.activeCasesCount = activeCases.filter((c) => c.status === 'Active').length;
+        userData.pendingCasesCount = activeCases.filter((c) => c.status !== 'Active').length;
+        notify();
+      }
+    }
+  } catch (e) {}
+})();
 
 // ── 5. EVIDENCE VAULT (PRIVATE ENCRYPTED REPOSITORY) ──
 export const evidenceVault = [];
@@ -214,6 +230,15 @@ export const fetchCitizenDashboard = async (targetId) => {
   const id = targetId || userData.id || getCurrentCitizenId();
   if (!id) return;
 
+  // Immediately dispatch case, vault, consultation, lawyer and NGO fetches in parallel
+  const parallelFetches = Promise.allSettled([
+    fetchCitizenCases(id),
+    fetchCitizenVault(id),
+    fetchLawyersList(),
+    fetchNgosList(),
+    fetchCitizenConsultations(id),
+  ]);
+
   userData.loading = true;
   notify();
 
@@ -249,20 +274,13 @@ export const fetchCitizenDashboard = async (targetId) => {
 
     userData.loading = false;
     notify();
-
-    // Fetch related datasets in parallel
-    await Promise.allSettled([
-      fetchCitizenCases(id),
-      fetchCitizenVault(id),
-      fetchLawyersList(),
-      fetchNgosList(),
-      fetchCitizenConsultations(id),
-    ]);
   } catch (err) {
     console.error('[CITIZEN] Error fetching citizen profile:', err.response?.data || err.message);
     userData.loading = false;
     notify();
   }
+
+  await parallelFetches;
 };
 
 /**
@@ -270,6 +288,21 @@ export const fetchCitizenDashboard = async (targetId) => {
  */
 export const fetchCitizenCases = async (targetId) => {
   const id = targetId || userData.id || getCurrentCitizenId();
+  if (activeCases.length === 0 && id) {
+    try {
+      const cached = (await safeStorage.getItem(`@barqeinsaf_cached_cases_${id}`)) || (await safeStorage.getItem('@barqeinsaf_cached_cases'));
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0 && activeCases.length === 0) {
+          activeCases.push(...parsed);
+          userData.activeCasesCount = activeCases.filter((c) => c.status === 'Active').length;
+          userData.pendingCasesCount = activeCases.filter((c) => c.status !== 'Active').length;
+          notify();
+        }
+      }
+    } catch (e) {}
+  }
+
   try {
     const res = await api.get(`/citizens/${id}/cases`);
     const data = res.data || [];
@@ -280,7 +313,7 @@ export const fetchCitizenCases = async (targetId) => {
       if (ac.id) previousMap[String(ac.id)] = ac;
     });
 
-    activeCases.length = 0;
+    const newCases = [];
     data.forEach((c) => {
       const cIdStr = String(c.id);
       const prev = previousMap[cIdStr];
@@ -295,7 +328,7 @@ export const fetchCitizenCases = async (targetId) => {
         caseEvidence = evidenceVault.filter((v) => String(v.caseId) === cIdStr);
       }
 
-      activeCases.push({
+      newCases.push({
         id: cIdStr,
         title: c.title,
         type: c.type || 'Legal Dispute',
@@ -315,12 +348,24 @@ export const fetchCitizenCases = async (targetId) => {
         lawyer: c.lawyer || null,
         consultation: c.consultation || (prev ? prev.consultation : null),
         evidence: caseEvidence,
+        vaultAccessGranted: Boolean(c.vaultAccessGranted || (c.consultation && c.consultation.vaultAccessGranted)),
       });
     });
 
+    activeCases.length = 0;
+    activeCases.push(...newCases);
+
     userData.activeCasesCount = activeCases.filter((c) => c.status === 'Active').length;
-    userData.pendingCasesCount = activeCases.filter((c) => c.status === 'Pending').length;
+    userData.pendingCasesCount = activeCases.filter((c) => c.status !== 'Active').length;
     notify();
+
+    // Cache to safeStorage asynchronously
+    try {
+      if (id) {
+        safeStorage.setItem(`@barqeinsaf_cached_cases_${id}`, JSON.stringify(newCases));
+      }
+      safeStorage.setItem('@barqeinsaf_cached_cases', JSON.stringify(newCases));
+    } catch (e) {}
   } catch (err) {
     console.error('[CITIZEN] Error fetching cases:', err.response?.data || err.message);
   }
@@ -375,29 +420,33 @@ export const fetchLawyersList = async (specialty = '') => {
       : '/lawyers';
     const res = await api.get(url);
     const data = res.data || [];
-    lawyers.length = 0;
-    data.forEach((l) => {
-      const rawExp = l.pastExperience || (l.experienceYears ? `${l.experienceYears} Years Practice` : '10+ Years Practice');
-      const expMatch = rawExp ? String(rawExp).match(/(\d+\+?\s*(?:years?|yrs?))/i) : null;
-      const briefExp = expMatch ? `${expMatch[1]} Practice` : (String(rawExp).length < 24 ? rawExp : '10+ Years Practice');
+    if (data.length > 0) {
+      const newLawyers = [];
+      data.forEach((l) => {
+        const rawExp = l.pastExperience || (l.experienceYears ? `${l.experienceYears} Years Practice` : '10+ Years Practice');
+        const expMatch = rawExp ? String(rawExp).match(/(\d+\+?\s*(?:years?|yrs?))/i) : null;
+        const briefExp = expMatch ? `${expMatch[1]} Practice` : (String(rawExp).length < 24 ? rawExp : '10+ Years Practice');
 
-      lawyers.push({
-        id: String(l.id),
-        name: l.name,
-        spec: l.specialty || 'General Practice',
-        experience: briefExp,
-        fullBio: l.pastExperience || rawExp,
-        location: l.officeAddress || `${l.district || 'Karachi'}, High Court`,
-        district: l.district || 'Karachi',
-        casesWon: `${l.stats?.successfulCasesCount || 0}+`,
-        phone: l.phone || '',
-        sbc: l.sbcNumber || '',
-        schedule: Array.isArray(l.officeHours) ? l.officeHours : [],
-        initials: l.initials || 'L',
-        color: '#0F2744',
+        newLawyers.push({
+          id: String(l.id),
+          name: l.name,
+          spec: l.specialty || 'General Practice',
+          experience: briefExp,
+          fullBio: l.pastExperience || rawExp,
+          location: l.officeAddress || `${l.district || 'Karachi'}, High Court`,
+          district: l.district || 'Karachi',
+          casesWon: `${l.stats?.successfulCasesCount || 0}+`,
+          phone: l.phone || '',
+          sbc: l.sbcNumber || '',
+          schedule: Array.isArray(l.officeHours) ? l.officeHours : [],
+          initials: l.initials || 'L',
+          color: '#0F2744',
+        });
       });
-    });
-    notify();
+      lawyers.length = 0;
+      lawyers.push(...newLawyers);
+      notify();
+    }
   } catch (err) {
     console.error('[CITIZEN] Error fetching lawyers:', err.response?.data || err.message);
   }
@@ -552,7 +601,10 @@ export const requestConsultation = async (consultationData, targetId) => {
   const id = targetId || userData.id || getCurrentCitizenId();
   try {
     const res = await api.post(`/citizens/${id}/consultations`, consultationData);
-    await fetchCitizenConsultations(id);
+    await Promise.allSettled([
+      fetchCitizenConsultations(id),
+      fetchCitizenCases(id),
+    ]);
     return res.data;
   } catch (err) {
     console.error('[CITIZEN] Error sending consultation request:', err.response?.data || err.message);
@@ -713,6 +765,8 @@ export const signConsultationAgreement = async (consultationId, selectedTimeSlot
 export const setVaultAccessPermission = async (consultationId, caseId, isGranted) => {
   try {
     const grantedBool = Boolean(isGranted);
+    const citizenId = userData.id || getCurrentCitizenId();
+
     if (consultationId) {
       await safeStorage.setItem(`@barqeinsaf_vault_access_${consultationId}`, grantedBool ? 'true' : 'false');
     }
@@ -736,6 +790,20 @@ export const setVaultAccessPermission = async (consultationId, caseId, isGranted
     });
 
     notify();
+
+    // Persist to Neon Postgres backend via API
+    try {
+      if (citizenId) {
+        if (caseId) {
+          await api.put(`/citizens/${citizenId}/cases/${caseId}/vault-access`, { isGranted: grantedBool });
+        } else if (consultationId) {
+          await api.put(`/citizens/${citizenId}/consultations/${consultationId}/vault-access`, { isGranted: grantedBool });
+        }
+      }
+    } catch (apiErr) {
+      console.warn('[CITIZEN] Note on persisting vault access to backend:', apiErr.response?.data || apiErr.message);
+    }
+
     return grantedBool;
   } catch (err) {
     console.error('[CITIZEN] Error setting vault access permission:', err);

@@ -8,9 +8,22 @@ import {
 } from 'react-native';
 import safeStorage from '../services/safeStorage';
 
-// Enable LayoutAnimation on Android
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
+// Safely configure layout animation if supported
+const safeConfigureNext = () => {
+  try {
+    if (Platform.OS !== 'web' && LayoutAnimation && typeof LayoutAnimation.configureNext === 'function') {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+  } catch (e) {
+    // Graceful fallback on React Native New Architecture or unsupported environments
+  }
+};
+
+// Enable LayoutAnimation on Android if experimental flag exists
+if (Platform.OS === 'android' && UIManager?.setLayoutAnimationEnabledExperimental) {
+  try {
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+  } catch (e) {}
 }
 
 const STORAGE_KEY = '@barqeinsaf_theme_mode';
@@ -30,6 +43,7 @@ export const themes = {
     textPrimary: '#FFFFFF',
     textSecondary: '#FFEED6',
     textMuted: '#C8A892',
+    sectionHeader: '#FFB74D',
     accent: '#FF9500',
     accentLight: '#FFA726',
     accentWarm: '#FF9500',
@@ -43,6 +57,10 @@ export const themes = {
     navBorder: 'rgba(255, 160, 40, 0.22)',
     statusBarStyle: 'light-content',
     statusBarBg: '#080402',
+    badgeBg: 'rgba(255, 149, 0, 0.15)',
+    badgeBorder: 'rgba(255, 170, 60, 0.3)',
+    badgeText: '#FFB74D',
+    cardShadow: '#000000',
   },
   light: {
     isDark: false,
@@ -51,26 +69,31 @@ export const themes = {
     card: '#FFFFFF',
     cardBg: '#FFFFFF',
     cardBgSecondary: '#F5F2EB',
-    cardBorder: 'rgba(234, 88, 12, 0.20)',
+    cardBorder: 'rgba(234, 88, 12, 0.16)',
     surface: '#FFFFFF',
-    surfaceBorder: 'rgba(234, 88, 12, 0.20)',
-    text: '#1A0C04',
-    textPrimary: '#1A0C04',
-    textSecondary: '#4A3325',
-    textMuted: '#7C6859',
+    surfaceBorder: 'rgba(234, 88, 12, 0.16)',
+    text: '#1C1917',
+    textPrimary: '#1C1917',
+    textSecondary: '#44403C',
+    textMuted: '#78716C',
+    sectionHeader: '#C2410C',
     accent: '#EA580C',
     accentLight: '#FF8A00',
     accentWarm: '#FF7A00',
-    border: 'rgba(234, 88, 12, 0.18)',
+    border: 'rgba(234, 88, 12, 0.16)',
     divider: 'rgba(0, 0, 0, 0.08)',
     inputBg: '#FFFFFF',
     inputBorder: 'rgba(234, 88, 12, 0.25)',
-    glow: 'rgba(234, 88, 12, 0.15)',
+    glow: 'rgba(234, 88, 12, 0.12)',
     headerBg: '#FFFFFF',
     bottomNavBg: '#FFFFFF',
-    navBorder: 'rgba(234, 88, 12, 0.18)',
+    navBorder: 'rgba(234, 88, 12, 0.15)',
     statusBarStyle: 'dark-content',
     statusBarBg: '#FAF8F5',
+    badgeBg: 'rgba(234, 88, 12, 0.10)',
+    badgeBorder: 'rgba(234, 88, 12, 0.25)',
+    badgeText: '#C2410C',
+    cardShadow: 'rgba(0, 0, 0, 0.06)',
   },
 };
 
@@ -115,9 +138,7 @@ export const ThemeProvider = ({ children }) => {
   useEffect(() => {
     const listener = Appearance.addChangeListener(({ colorScheme }) => {
       if (themeMode === 'system') {
-        if (Platform.OS !== 'web') {
-          LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        }
+        safeConfigureNext();
         // Triggers re-render with new system theme
       }
     });
@@ -126,9 +147,7 @@ export const ThemeProvider = ({ children }) => {
 
   const setThemeMode = useCallback(async (newMode) => {
     try {
-      if (Platform.OS !== 'web') {
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      }
+      safeConfigureNext();
       console.log('[ThemeAPI] Setting theme mode to:', newMode);
       setThemeModeState(newMode);
       await safeStorage.setItem(STORAGE_KEY, newMode);
@@ -138,9 +157,7 @@ export const ThemeProvider = ({ children }) => {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    if (Platform.OS !== 'web') {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    }
+    safeConfigureNext();
     const currentIsDark = themeMode === 'system' ? (systemScheme === 'dark') : (themeMode === 'dark');
     const nextMode = currentIsDark ? 'light' : 'dark';
     setThemeMode(nextMode);

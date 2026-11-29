@@ -227,6 +227,27 @@ const signCitizenConsultation = async (req, res) => {
   }
 };
 
+// GET /api/citizens/:id/consultations/:consultationId/agreement-doc
+const getConsultationAgreementDoc = async (req, res) => {
+  try {
+    const result = await citizenService.getConsultationAgreementDoc(req.params.id, req.params.consultationId, req.query);
+    if (req.query.format === 'json') {
+      return res.status(200).json(result);
+    }
+    if (req.query.download === '1') {
+      res.setHeader('Content-Disposition', `attachment; filename="Barq-e-Insaf-Consultation-Agreement-${req.params.consultationId}.html"`);
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(result.html);
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 // GET /api/citizens/:id/vault
 const getCitizenVault = async (req, res) => {
   try {
@@ -300,6 +321,33 @@ const getAllMedia = async (req, res) => {
   }
 };
 
+// PUT /api/citizens/:id/cases/:caseId/vault-access
+// and PUT /api/citizens/:id/consultations/:consultationId/vault-access
+// and PUT /api/citizens/:id/vault-access
+const updateVaultAccess = async (req, res) => {
+  try {
+    const isGranted = req.body.isGranted !== undefined ? Boolean(req.body.isGranted) : true;
+    const caseId = req.params.caseId || req.body.caseId || null;
+    const consultationId = req.params.consultationId || req.body.consultationId || null;
+
+    const result = await citizenService.updateVaultAccess(req.params.id, {
+      caseId,
+      consultationId,
+      isGranted,
+    });
+    return res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 module.exports = {
   registerCitizen,
   loginCitizen,
@@ -314,9 +362,11 @@ module.exports = {
   getCitizenConsultations,
   createCitizenConsultation,
   signCitizenConsultation,
+  getConsultationAgreementDoc,
   getCitizenVault,
   addCitizenVaultItem,
   deleteCitizenVaultItem,
   getAllNgos,
   getAllMedia,
+  updateVaultAccess,
 };

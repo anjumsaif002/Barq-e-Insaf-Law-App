@@ -263,6 +263,38 @@ class MediaServiceImpl extends MediaService {
 
     const mediaEntity = new Media(mediaRow);
 
+    // Check 2FA requirement (defaults to true if enabled)
+    const check2FA = await db.query(
+      'SELECT two_factor_enabled FROM users WHERE LOWER(email) = $1',
+      [mediaEntity.email.toLowerCase()]
+    );
+    const twoFactorEnabled = check2FA.rows.length === 0 || check2FA.rows[0].two_factor_enabled !== false;
+
+    if (twoFactorEnabled) {
+      const otpService = require('./otpService');
+      await otpService.generateAndSendOtp({ email: mediaEntity.email, purpose: 'login_2fa' });
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      const tempToken = jwt.sign(
+        {
+          id: mediaEntity.id,
+          userId: mediaRow.user_id,
+          email: mediaEntity.email,
+          role: 'media',
+          isTemp2FA: true,
+        },
+        secret,
+        { expiresIn: '10m' }
+      );
+
+      return {
+        requires2FA: true,
+        tempToken,
+        email: mediaEntity.email,
+        role: 'media',
+        message: 'A 2FA verification code has been sent to your email.',
+      };
+    }
+
     const token = jwt.sign(
       {
         id: mediaEntity.id,

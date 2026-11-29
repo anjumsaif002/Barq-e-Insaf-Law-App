@@ -5,7 +5,7 @@ import {
   Dimensions, Alert, Image, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import AppHeader from '../../components/AppHeader';
 import BottomNavBar from '../../components/BottomNavBar';
@@ -20,6 +20,7 @@ const STATUSES = ['All', 'Active', 'Suspended', 'Restricted'];
 
 export default function CitizenManagement() {
   const router = useRouter();
+  const params = useLocalSearchParams();
   const { theme, isDark } = useAppTheme();
   const { bg, cardBg, cardBorder, textPrimary, textSecondary, inputBg, inputBorder } = theme;
   
@@ -33,6 +34,13 @@ export default function CitizenManagement() {
 
   // Hardware back returns to Admin Overview
   useAppNavigation({ isHome: false, homeRoute: '/(Admin)' });
+
+  // Auto-open citizen profile if openId param is provided (e.g. from Notifications)
+  useEffect(() => {
+    if (params?.openId) {
+      handleOpenDetail({ id: params.openId });
+    }
+  }, [params?.openId]);
 
   // Load real citizens from backend
   const fetchCitizens = useCallback(async () => {

@@ -20,14 +20,43 @@ import api from '../../constants/api';
 
 const { width } = Dimensions.get('window');
 
-const AVATAR_COLORS = ['#FF9500', '#0EA5E9', '#A855F7', '#F59E0B', '#10B981', '#EC4899', '#6366F1', '#38BDF8'];
+const AVATAR_COLORS = {
+  lawyer: '#FF9500',
+  citizen: '#38BDF8',
+  ngo: '#A855F7',
+  media: '#0EA5E9',
+  case: '#10B981',
+  system: '#F59E0B',
+};
 
-function getInitials(title = '', message = '') {
-  const clean = title.replace(/^(New|Advocate|Citizen|NGO|Media)\s+/i, '').trim();
-  const words = clean.split(' ').filter(Boolean);
-  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
-  if (words.length === 1 && words[0].length >= 2) return words[0].slice(0, 2).toUpperCase();
-  return 'AD';
+const DESTINATION_TAGS = {
+  lawyer: 'Advocate Profile',
+  citizen: 'Citizen Dossier',
+  case: 'Case Matters',
+  ngo: 'NGO Directory',
+  media: 'Media Registry',
+  system: 'System Overview',
+};
+
+function getInitials(title = '', entityType = '') {
+  // If title has a colon e.g. "New Citizen Registered: Zainab Bibi"
+  if (title.includes(':')) {
+    const afterColon = title.split(':')[1].trim();
+    const clean = afterColon.replace(/^(Advocate|Adv\.|Mr\.|Mrs\.|Ms\.)\s+/i, '').trim();
+    const parts = clean.split(' ').filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    if (parts.length === 1 && parts[0].length >= 2) return parts[0].slice(0, 2).toUpperCase();
+  }
+
+  // Fallback by entity type
+  switch ((entityType || '').toLowerCase()) {
+    case 'lawyer': return 'TH';
+    case 'citizen': return 'ZB';
+    case 'ngo': return 'NC';
+    case 'media': return 'KT';
+    case 'case': return 'CS';
+    default: return 'AD';
+  }
 }
 
 function formatRelativeTime(dateStr) {
@@ -41,11 +70,16 @@ function formatRelativeTime(dateStr) {
 
   if (diffMins < 1) return 'Just now';
   if (diffMins < 60) return `${diffMins} minutes ago`;
-  if (diffHours < 24 && d.getDate() === now.getDate()) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+  if (diffHours < 24 && d.getDate() === now.getDate()) {
+    return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+  }
   if (diffDays === 1 || (diffHours < 48 && d.getDate() === now.getDate() - 1)) {
     return `Yesterday at ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ` at ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  return (
+    d.toLocaleDateString([], { month: 'short', day: 'numeric' }) +
+    ` at ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  );
 }
 
 export default function AdminNotifications() {
@@ -69,20 +103,26 @@ export default function AdminNotifications() {
       const yesterdayList = [];
       const earlierList = [];
 
-      list.forEach((item, index) => {
+      list.forEach((item) => {
         const itemDate = new Date(item.created_at);
         const diffMs = now - itemDate;
         const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        const color = AVATAR_COLORS[index % AVATAR_COLORS.length];
-        const initials = getInitials(item.title, item.message);
+        const entity = (item.entity_type || 'system').toLowerCase();
+        const color = AVATAR_COLORS[entity] || '#FF9500';
+        const initials = getInitials(item.title, entity);
+        const targetLabel = DESTINATION_TAGS[entity] || 'View Section';
 
         const cardData = {
           id: item.id,
           title: item.title,
           message: item.message,
+          entity_type: item.entity_type,
+          entity_id: item.entity_id,
+          type: item.type,
           initials,
           time: formatRelativeTime(item.created_at),
           avatarColor: color,
+          targetLabel,
           isRead: item.is_read,
         };
 
@@ -125,6 +165,41 @@ export default function AdminNotifications() {
     router.replace('/(Admin)');
   };
 
+  // Deep-link navigation when clicking on a notification
+  const handleNotificationPress = (item) => {
+    const entityType = (item.entity_type || '').toLowerCase();
+    const entityId = item.entity_id;
+
+    if (entityType === 'lawyer') {
+      if (entityId) {
+        router.push({
+          pathname: '/(Admin)/LawyerDetail',
+          params: { id: entityId },
+        });
+      } else {
+        router.push('/(Admin)/LawyerManagement');
+      }
+    } else if (entityType === 'citizen') {
+      if (entityId) {
+        router.push({
+          pathname: '/(Admin)/CitizenManagement',
+          params: { openId: entityId },
+        });
+      } else {
+        router.push('/(Admin)/CitizenManagement');
+      }
+    } else if (entityType === 'case') {
+      // Directs to Admin Overview where active cases are shown
+      router.push('/(Admin)');
+    } else if (entityType === 'ngo') {
+      router.push('/(Admin)/NGOManagement');
+    } else if (entityType === 'media') {
+      router.push('/(Admin)/MediaManagement');
+    } else {
+      router.push('/(Admin)');
+    }
+  };
+
   const bg = theme.bg;
   const textPrimary = theme.textPrimary;
   const textSecondary = theme.textSecondary;
@@ -141,7 +216,7 @@ export default function AdminNotifications() {
         backgroundColor={theme.statusBarBg}
       />
 
-      {/* Modern Top Header matching user's exact mockup */}
+      {/* Top Header */}
       <View style={[styles.header, { backgroundColor: headerBg }]}>
         <TouchableOpacity
           style={styles.backCircleBtn}
@@ -159,14 +234,16 @@ export default function AdminNotifications() {
             />
           </Svg>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: textPrimary }]}>Notification</Text>
+        <Text style={[styles.headerTitle, { color: textPrimary }]}>Activity Notifications</Text>
         <View style={{ width: 40 }} />
       </View>
 
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color="#FF9500" />
-          <Text style={[styles.loadingTxt, { color: textSecondary }]}>Loading notifications...</Text>
+          <Text style={[styles.loadingTxt, { color: textSecondary }]}>
+            Loading notifications...
+          </Text>
         </View>
       ) : sections.length === 0 ? (
         <ScrollView
@@ -178,7 +255,7 @@ export default function AdminNotifications() {
         >
           <Text style={[styles.emptyTitle, { color: textPrimary }]}>No notifications yet</Text>
           <Text style={[styles.emptySubtitle, { color: textMuted }]}>
-            All system activities and real-time alerts will appear here.
+            All citizen registrations, lawyer enrollments, and cases will appear here.
           </Text>
         </ScrollView>
       ) : (
@@ -196,31 +273,79 @@ export default function AdminNotifications() {
                 {sec.section}
               </Text>
               {sec.data.map((item, idx) => (
-                <View
+                <TouchableOpacity
                   key={item.id || idx}
                   style={[
                     styles.notifRow,
-                    idx < sec.data.length - 1 && { borderBottomColor: dividerColor, borderBottomWidth: 1 },
+                    idx < sec.data.length - 1 && {
+                      borderBottomColor: dividerColor,
+                      borderBottomWidth: 1,
+                    },
                   ]}
+                  onPress={() => handleNotificationPress(item)}
+                  activeOpacity={0.7}
                 >
-                  <View style={[styles.avatar, { backgroundColor: item.avatarColor + '22', borderColor: item.avatarColor }]}>
-                    <Text style={[styles.avatarText, { color: item.avatarColor }]}>{item.initials}</Text>
+                  <View
+                    style={[
+                      styles.avatar,
+                      {
+                        backgroundColor: item.avatarColor + '22',
+                        borderColor: item.avatarColor,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.avatarText, { color: item.avatarColor }]}>
+                      {item.initials}
+                    </Text>
                   </View>
+
                   <View style={styles.contentWrap}>
+                    <View style={styles.titleRow}>
+                      <Text style={[styles.nameBold, { color: textPrimary }]} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                    </View>
+
                     <Text style={[styles.messageText, { color: textSecondary }]}>
-                      <Text style={[styles.nameBold, { color: textPrimary }]}>{item.title} </Text>
                       {item.message}
                     </Text>
-                    <Text style={[styles.timeText, { color: textMuted }]}>{item.time}</Text>
+
+                    <View style={styles.footerRow}>
+                      <Text style={[styles.timeText, { color: textMuted }]}>{item.time}</Text>
+
+                      {/* Deep-link Action Pill */}
+                      <View
+                        style={[
+                          styles.actionPill,
+                          {
+                            backgroundColor: item.avatarColor + '18',
+                            borderColor: item.avatarColor + '55',
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.actionPillText, { color: item.avatarColor }]}>
+                          {item.targetLabel}
+                        </Text>
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                          <Path
+                            d="M9 18l6-6-6-6"
+                            stroke={item.avatarColor}
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </Svg>
+                      </View>
+                    </View>
                   </View>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           ))}
         </ScrollView>
       )}
 
-      {/* Floating Language Peeking Pill matching user screenshot */}
+      {/* Floating Language Peeking Pill */}
       <LanguagePeekingTab />
     </SafeAreaView>
   );
@@ -306,27 +431,54 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 14,
+    marginRight: 12,
     marginTop: 2,
   },
   avatarText: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '900',
     letterSpacing: 0.5,
   },
   contentWrap: {
     flex: 1,
   },
-  messageText: {
-    fontSize: 13,
-    lineHeight: 18,
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 3,
   },
   nameBold: {
+    fontSize: 13.5,
     fontWeight: '800',
+  },
+  messageText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 6,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
   },
   timeText: {
     fontSize: 11,
-    marginTop: 4,
     fontWeight: '500',
+  },
+  actionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  actionPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
 });

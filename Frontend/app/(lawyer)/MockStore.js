@@ -211,18 +211,16 @@ export const fetchRequests = async (targetId) => {
   if (!id) return;
 
   try {
-    const res = await api.get(`/lawyers/${id}/requests`);
+    const res = await api.get(`/lawyers/${id}/requests?status=pending`);
     const data = res.data || [];
     caseRequests.length = 0;
     const seenRequestIds = new Set();
     for (const r of data) {
+      if (r.status && r.status !== 'pending') continue;
       const strId = String(r.id);
       if (seenRequestIds.has(strId)) continue;
       seenRequestIds.add(strId);
-      const isVaultGranted =
-        (await safeStorage.getItem(`@barqeinsaf_vault_access_${strId}`)) === 'true' ||
-        (r.caseId && (await safeStorage.getItem(`@barqeinsaf_vault_access_case_${r.caseId}`)) === 'true') ||
-        Boolean(r.vaultAccessGranted);
+      const isVaultGranted = Boolean(r.vaultAccessGranted);
 
       caseRequests.push({
         id: strId,
@@ -257,7 +255,7 @@ export const fetchRequests = async (targetId) => {
         agreementTerms: r.agreementTerms,
       });
     }
-    lawyerProfile.pendingRequestsCount = caseRequests.filter((r) => r.status === 'pending' || r.status === 'agreement_sent').length;
+    lawyerProfile.pendingRequestsCount = caseRequests.filter((r) => !r.status || r.status === 'pending').length;
     notify();
   } catch (err) {
     console.error('Error fetching case requests:', err.response?.data || err.message);
@@ -276,15 +274,8 @@ export const acceptRequest = async (requestId, agreementData = {}, targetId) => 
     // Update local state immediately
     const reqIndex = caseRequests.findIndex((r) => String(r.id) === String(requestId));
     if (reqIndex !== -1) {
-      caseRequests[reqIndex] = {
-        ...caseRequests[reqIndex],
-        status: 'agreement_sent',
-        lawyerSigned: true,
-        lawyerSignature: payload.lawyerSignature || lawyerProfile.name || 'Advocate Signed (SBC)',
-        lawyerSignatureSvg: payload.lawyerSignatureSvg || null,
-        timeSlots: payload.timeSlots || ['Tomorrow 10:30 AM', 'Tomorrow 02:30 PM', 'Next Working Day 11:00 AM'],
-        agreementTerms: payload.agreementTerms || 'Digital Legal Representation Agreement under Sindh Bar Council (SBC) Rules.',
-      };
+      caseRequests.splice(reqIndex, 1);
+      lawyerProfile.pendingRequestsCount = caseRequests.length;
       notify();
     }
 
@@ -305,6 +296,12 @@ export const declineRequest = async (requestId, reason, targetId) => {
     const res = await api.put(`/lawyers/${id}/requests/${requestId}/decline`, {
       reason: reason || 'Schedule full / Outside practice jurisdiction',
     });
+    const reqIndex = caseRequests.findIndex((r) => String(r.id) === String(requestId));
+    if (reqIndex !== -1) {
+      caseRequests.splice(reqIndex, 1);
+      lawyerProfile.pendingRequestsCount = caseRequests.length;
+      notify();
+    }
     await Promise.all([fetchRequests(id), fetchLawyerDashboard(id)]);
     return res.data;
   } catch (err) {
@@ -325,6 +322,7 @@ export const fetchCases = async (targetId) => {
     const data = res.data || [];
     activeCases.length = 0;
     data.forEach((c) => {
+      if (c.status && c.status.toLowerCase() !== 'active') return;
       activeCases.push({
         id: String(c.id),
         title: c.title || 'Legal Case',
@@ -337,6 +335,9 @@ export const fetchCases = async (targetId) => {
         status: c.status || 'active',
         district: c.district || '',
         hearingDate: c.hearingDate,
+        vaultAccessGranted: Boolean(c.vaultAccessGranted),
+        evidence: Array.isArray(c.evidence) ? c.evidence : [],
+        digitalSignature: c.digitalSignature || null,
       });
     });
     lawyerProfile.activeCasesCount = activeCases.length;

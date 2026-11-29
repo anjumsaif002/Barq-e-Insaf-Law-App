@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,9 @@ import {
   StatusBar,
   Alert,
   Image,
+  ActivityIndicator,
 } from 'react-native';
+import { downloadConsultationCertificate } from '../../utils/certificateGenerator';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
@@ -76,6 +78,46 @@ export default function CaseDetail() {
     }
   };
 
+  const [isDownloadingCert, setIsDownloadingCert] = useState(false);
+
+  const handleDownloadCertificate = async () => {
+    try {
+      setIsDownloadingCert(true);
+      await downloadConsultationCertificate({
+        caseData: {
+          id: caseData.id,
+          title: caseData.title || caseData.name,
+          problemStatement: caseData.problemStatement || caseData.desc,
+          district: caseData.district,
+          court: caseData.court,
+          citizenName: caseData.clientName || caseData.name,
+        },
+        consultation: {
+          id: sig?.certificateId?.replace('SBC-', '') || caseData.id,
+          caseId: caseData.id,
+          appointmentTime: sig?.consultancyTime,
+          lawyerSignature: sig?.signedName,
+          lawyerSignatureSvg: sig?.drawnPaths,
+          citizenName: caseData.clientName || caseData.name,
+        },
+        lawyer: {
+          name: sig?.signedName || 'Advocate',
+          sbc: sig?.sbcLicense || 'SBC Verified',
+          phone: sig?.lawyerPhone,
+          address: sig?.chamberAddress,
+        },
+        citizen: {
+          name: caseData.clientName || caseData.name,
+          phone: caseData.contact,
+        },
+      });
+    } catch (err) {
+      console.warn('Error downloading agreement:', err);
+    } finally {
+      setIsDownloadingCert(false);
+    }
+  };
+
   const handleViewEvidence = () => {
     if (!caseData?.vaultAccessGranted) {
       Alert.alert(
@@ -84,10 +126,10 @@ export default function CaseDetail() {
       );
       return;
     }
-    if (caseData.evidence) {
-      const evList = Array.isArray(caseData.evidence)
-        ? caseData.evidence.map((e) => (typeof e === 'string' ? e : e.name)).join('\n')
-        : caseData.evidence;
+    if (Array.isArray(caseData.evidence) && caseData.evidence.length > 0) {
+      const evList = caseData.evidence
+        .map((e, idx) => `${idx + 1}. ${typeof e === 'string' ? e : (e.title || e.name || 'Document')} (${typeof e === 'object' && e.fileSize ? e.fileSize : 'File'})`)
+        .join('\n');
       Alert.alert('Case Evidence Files', evList || 'Verified evidence file attached.');
     } else {
       Alert.alert('No Evidence', 'No evidence has been uploaded for this case yet.');
@@ -172,6 +214,22 @@ export default function CaseDetail() {
                 <Text style={styles.sharedNotesText}>Instructions: "{sig.notes}"</Text>
               )}
             </View>
+
+            {/* Download Formal Legal Agreement Button */}
+            <TouchableOpacity
+              style={styles.downloadCertBtn}
+              onPress={handleDownloadCertificate}
+              disabled={isDownloadingCert}
+              activeOpacity={0.85}
+            >
+              {isDownloadingCert ? (
+                <ActivityIndicator size="small" color="#0A0502" />
+              ) : (
+                <Text style={styles.downloadCertBtnText}>
+                  Download Legal Agreement (PDF)
+                </Text>
+              )}
+            </TouchableOpacity>
           </View>
         )}
 
@@ -225,14 +283,16 @@ export default function CaseDetail() {
         {/* Evidence Card */}
         <View style={styles.card}>
           <Text style={styles.cardHeader}>Case Evidence Documents</Text>
-          {caseData?.vaultAccessGranted && caseData?.evidence ? (
+          {caseData?.vaultAccessGranted && Array.isArray(caseData?.evidence) && caseData.evidence.length > 0 ? (
             <TouchableOpacity style={styles.evidenceBtn} onPress={handleViewEvidence} activeOpacity={0.84}>
-              <Text style={styles.evidenceBtnText}>View Decrypted Evidence Documents</Text>
+              <Text style={styles.evidenceBtnText}>View Decrypted Evidence ({caseData.evidence.length} Files)</Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.securedNotice}>
               <Text style={styles.securedNoticeText}>
-                Evidence documents remain encrypted in the citizen's vault. Access requires a signed consultation agreement and explicit client vault authorization.
+                {caseData?.vaultAccessGranted
+                  ? 'No evidence documents attached by client for this case.'
+                  : 'Evidence documents remain encrypted in the citizen\'s vault. Access requires a signed consultation agreement and explicit client vault authorization.'}
               </Text>
             </View>
           )}

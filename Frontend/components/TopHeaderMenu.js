@@ -115,7 +115,7 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
         <TouchableWithoutFeedback onPress={() => setMenuVisible(false)}>
           <View style={styles.backdrop}>
             <TouchableWithoutFeedback>
-              <View style={styles.dropdownContainer}>
+              <View style={[styles.dropdownContainer, !isDarkMode && { borderColor: 'rgba(234, 88, 12, 0.35)', shadowColor: '#EA580C' }]}>
                 <BlurView
                   intensity={Platform.OS === 'ios' ? 50 : 75}
                   tint={isDarkMode ? 'dark' : 'light'}
@@ -139,8 +139,8 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                   >
                     {/* Role header chip inside menu */}
                     <View style={styles.menuHeader}>
-                      <View style={styles.menuAvatar}>
-                        <Text style={styles.menuAvatarText}>{avatarText}</Text>
+                      <View style={[styles.menuAvatar, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: 'rgba(234, 88, 12, 0.35)' }]}>
+                        <Text style={[styles.menuAvatarText, !isDarkMode && { color: '#C2410C' }]}>{avatarText}</Text>
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text
@@ -152,11 +152,11 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                         >
                           {t(`${role.toUpperCase()} PORTAL`)}
                         </Text>
-                        <Text style={styles.menuRoleSub}>{t('Barq-e-Insaf Active')}</Text>
+                        <Text style={[styles.menuRoleSub, !isDarkMode && { color: '#C2410C' }]}>{t('Barq-e-Insaf Active')}</Text>
                       </View>
                     </View>
 
-                    <View style={styles.divider} />
+                    <View style={[styles.divider, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.16)' }]} />
 
                     {/* Profile Option */}
                     <TouchableOpacity
@@ -164,11 +164,11 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                       onPress={handleProfile}
                       activeOpacity={0.75}
                     >
-                      <View style={styles.itemIconCircle}>
+                      <View style={[styles.itemIconCircle, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: 'rgba(234, 88, 12, 0.30)' }]}>
                         <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                           <Path
                             d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z"
-                            stroke="#FF9500"
+                            stroke={isDarkMode ? '#FF9500' : '#C2410C'}
                             strokeWidth={2}
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -191,7 +191,7 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                       onPress={handleToggleTheme}
                       activeOpacity={0.75}
                     >
-                      <View style={styles.itemIconCircle}>
+                      <View style={[styles.itemIconCircle, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: 'rgba(234, 88, 12, 0.30)' }]}>
                         {isDarkMode ? (
                           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                             {/* Sun icon for switching to light mode */}
@@ -207,7 +207,7 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                             {/* Moon icon for switching to dark mode */}
                             <Path
                               d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"
-                              stroke="#FF9500"
+                              stroke="#C2410C"
                               strokeWidth={2}
                               strokeLinecap="round"
                               strokeLinejoin="round"
@@ -224,7 +224,7 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                         >
                           {t(isDarkMode ? 'Light Mode' : 'Dark Mode')}
                         </Text>
-                        <Text style={styles.modeSubText}>
+                        <Text style={[styles.modeSubText, !isDarkMode && { color: '#78716C' }]}>
                           Current: {isDarkMode ? 'Dark' : 'Light'}
                         </Text>
                       </View>
@@ -235,10 +235,14 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                             backgroundColor: isDarkMode
                               ? 'rgba(255, 149, 0, 0.2)'
                               : 'rgba(234, 88, 12, 0.15)',
+                            borderColor: isDarkMode
+                              ? 'rgba(255, 170, 60, 0.35)'
+                              : 'rgba(234, 88, 12, 0.35)',
+                            borderWidth: 1,
                           },
                         ]}
                       >
-                        <Text style={[styles.modePillText, { fontSize: 9, fontWeight: '800' }]}>
+                        <Text style={[styles.modePillText, { fontSize: 9, fontWeight: '800', color: isDarkMode ? '#FFA726' : '#C2410C' }]}>
                           {isDarkMode ? 'DARK' : 'LIGHT'}
                         </Text>
                       </View>
@@ -250,11 +254,11 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                       onPress={handleOpenLanguageModal}
                       activeOpacity={0.75}
                     >
-                      <View style={styles.itemIconCircle}>
+                      <View style={[styles.itemIconCircle, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: 'rgba(234, 88, 12, 0.30)' }]}>
                         <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
                           <Path
                             d="M12 2a10 10 0 100 20 10 10 0 000-20zM2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"
-                            stroke="#FF9500"
+                            stroke={isDarkMode ? '#FF9500' : '#C2410C'}
                             strokeWidth={1.8}
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -270,7 +274,7 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                         >
                           {t('Language / Translation')}
                         </Text>
-                        <Text style={styles.modeSubText}>
+                        <Text style={[styles.modeSubText, !isDarkMode && { color: '#78716C' }]}>
                           Current: {currentLangLabel}
                         </Text>
                       </View>
@@ -278,19 +282,19 @@ export default function TopHeaderMenu({ role = 'citizen', avatarText = 'BI' }) {
                         style={[
                           styles.modePill,
                           {
-                            backgroundColor: 'rgba(255, 149, 0, 0.22)',
-                            borderColor: 'rgba(255, 170, 60, 0.4)',
+                            backgroundColor: isDarkMode ? 'rgba(255, 149, 0, 0.22)' : 'rgba(234, 88, 12, 0.15)',
+                            borderColor: isDarkMode ? 'rgba(255, 170, 60, 0.4)' : 'rgba(234, 88, 12, 0.35)',
                             borderWidth: 1,
                           },
                         ]}
                       >
-                        <Text style={[styles.modePillText, { fontSize: 10, fontWeight: '800' }]}>
+                        <Text style={[styles.modePillText, { fontSize: 10, fontWeight: '800', color: isDarkMode ? '#FFB74D' : '#C2410C' }]}>
                           {currentLangBadge}
                         </Text>
                       </View>
                     </TouchableOpacity>
 
-                    <View style={styles.divider} />
+                    <View style={[styles.divider, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.16)' }]} />
 
                     {/* Sign Out */}
                     <TouchableOpacity

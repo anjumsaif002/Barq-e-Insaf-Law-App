@@ -50,21 +50,8 @@ function getFallbackPool() {
   return fallbackPool;
 }
 
-pool.on('connect', (client) => {
-  console.log('PostgreSQL (Neon) client connected');
-  client.query(`
-    DO $$ 
-    BEGIN 
-      BEGIN
-        ALTER TABLE appointments ALTER COLUMN appointment_time TYPE VARCHAR(100) USING appointment_time::text;
-      EXCEPTION WHEN OTHERS THEN NULL;
-      END;
-      BEGIN
-        ALTER TABLE appointments ALTER COLUMN appointment_date TYPE VARCHAR(100) USING appointment_date::text;
-      EXCEPTION WHEN OTHERS THEN NULL;
-      END;
-    END $$;
-  `).catch(() => {});
+pool.on('connect', () => {
+  // Connected cleanly to Neon Postgres pool
 });
 
 pool.on('error', (err) => {

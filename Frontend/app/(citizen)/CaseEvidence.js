@@ -17,10 +17,12 @@ import {
 import AppHeader from '../../components/AppHeader';
 import BottomNavBar from '../../components/BottomNavBar';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
+import { useAppTheme } from '../../context/ThemeContext';
 
 export default function CaseEvidence() {
   useMockStore();
   const router = useRouter();
+  const { isDarkMode, theme } = useAppTheme();
   const params = useLocalSearchParams();
   const caseId = params.caseId;
   useAppNavigation({ isHome: false, homeRoute: '/(citizen)/CitizenHome' });
@@ -194,8 +196,8 @@ export default function CaseEvidence() {
     : evidenceVault;
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor="#080402" />
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]}>
+      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} backgroundColor={theme.bg} />
 
       {/* Header */}
       <AppHeader 
@@ -206,13 +208,13 @@ export default function CaseEvidence() {
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: 110 }]}>
-        <Text style={styles.title}>Secure Evidence Vault</Text>
+        <Text style={[styles.title, !isDarkMode && { color: theme.textPrimary }]}>Secure Evidence Vault</Text>
         {caseData ? (
-          <Text style={styles.caseName}>Case: {caseData.title}</Text>
+          <Text style={[styles.caseName, !isDarkMode && { color: theme.accent }]}>Case: {caseData.title}</Text>
         ) : (
-          <Text style={styles.caseName}>Personal Private Repository</Text>
+          <Text style={[styles.caseName, !isDarkMode && { color: theme.accent }]}>Personal Private Repository</Text>
         )}
-        <Text style={styles.info}>
+        <Text style={[styles.info, !isDarkMode && { color: theme.textSecondary }]}>
           All documents and media are isolated in your on-device sandbox directory (vault/) with zero-knowledge privacy. No platform administrators can access your unshared files.
         </Text>
 
@@ -237,41 +239,47 @@ export default function CaseEvidence() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={{
-              flex: 1,
-              backgroundColor: 'rgba(255, 140, 0, 0.25)',
-              paddingVertical: 12,
-              paddingHorizontal: 8,
-              borderRadius: 10,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderWidth: 1,
-              borderColor: 'rgba(255, 160, 40, 0.4)',
-            }}
+            style={[
+              {
+                flex: 1,
+                paddingVertical: 12,
+                paddingHorizontal: 8,
+                borderRadius: 10,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 1,
+              },
+              !isDarkMode
+                ? { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: 'rgba(234, 88, 12, 0.35)' }
+                : { backgroundColor: 'rgba(255, 140, 0, 0.25)', borderColor: 'rgba(255, 160, 40, 0.4)' }
+            ]}
             onPress={handlePickPhoto}
             disabled={loading}
           >
-            <Text style={{ color: '#FFB74D', fontSize: 11, fontWeight: '800' }}>
+            <Text style={{ color: isDarkMode ? '#FFB74D' : '#C2410C', fontSize: 11, fontWeight: '800' }}>
               Pick Photo
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={{
-              flex: 1,
-              backgroundColor: 'rgba(255, 140, 0, 0.25)',
-              paddingVertical: 12,
-              paddingHorizontal: 8,
-              borderRadius: 10,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderWidth: 1,
-              borderColor: 'rgba(255, 160, 40, 0.4)',
-            }}
+            style={[
+              {
+                flex: 1,
+                paddingVertical: 12,
+                paddingHorizontal: 8,
+                borderRadius: 10,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 1,
+              },
+              !isDarkMode
+                ? { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: 'rgba(234, 88, 12, 0.35)' }
+                : { backgroundColor: 'rgba(255, 140, 0, 0.25)', borderColor: 'rgba(255, 160, 40, 0.4)' }
+            ]}
             onPress={handleCaptureCamera}
             disabled={loading}
           >
-            <Text style={{ color: '#FFB74D', fontSize: 11, fontWeight: '800' }}>
+            <Text style={{ color: isDarkMode ? '#FFB74D' : '#C2410C', fontSize: 11, fontWeight: '800' }}>
               Snap Camera
             </Text>
           </TouchableOpacity>
@@ -279,14 +287,14 @@ export default function CaseEvidence() {
 
         {loading && (
           <View style={{ paddingVertical: 12, alignItems: 'center' }}>
-            <ActivityIndicator color="#FF9500" />
-            <Text style={{ fontSize: 11, color: '#888', marginTop: 4 }}>Accessing device storage...</Text>
+            <ActivityIndicator color={theme.accent} />
+            <Text style={{ fontSize: 11, color: theme.textSecondary, marginTop: 4 }}>Accessing device storage...</Text>
           </View>
         )}
 
         {/* Existing Vault Items List */}
-        <View style={styles.vaultCard}>
-          <Text style={styles.vaultTitle}>
+        <View style={[styles.vaultCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow, elevation: 2 }]}>
+          <Text style={[styles.vaultTitle, !isDarkMode && { color: theme.textPrimary }]}>
             Saved Vault Files ({evidenceList.length})
           </Text>
 
@@ -298,41 +306,41 @@ export default function CaseEvidence() {
               const isShared = item.isSharedWithLawyer || false;
 
               return (
-                <View key={item.id || index} style={styles.evidenceRow}>
+                <View key={item.id || index} style={[styles.evidenceRow, !isDarkMode && { borderBottomColor: theme.divider }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
                     <View
                       style={{
                         width: 32,
                         height: 32,
                         borderRadius: 6,
-                        backgroundColor: 'rgba(255, 149, 0, 0.15)',
+                        backgroundColor: isDarkMode ? 'rgba(255, 149, 0, 0.15)' : 'rgba(234, 88, 12, 0.12)',
                         borderWidth: 1,
-                        borderColor: 'rgba(255, 160, 40, 0.3)',
+                        borderColor: isDarkMode ? 'rgba(255, 160, 40, 0.3)' : 'rgba(234, 88, 12, 0.3)',
                         alignItems: 'center',
                         justifyContent: 'center',
                         marginRight: 10,
                       }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFB74D' }}>{type === 'Photo' ? 'IMG' : 'DOC'}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: isDarkMode ? '#FFB74D' : '#C2410C' }}>{type === 'Photo' ? 'IMG' : 'DOC'}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.evidenceText} numberOfLines={1}>{name}</Text>
-                      <Text style={{ fontSize: 10, color: 'rgba(255, 220, 180, 0.65)', marginTop: 1 }}>
+                      <Text style={[styles.evidenceText, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={1}>{name}</Text>
+                      <Text style={{ fontSize: 10, color: isDarkMode ? 'rgba(255, 220, 180, 0.65)' : theme.textMuted, marginTop: 1 }}>
                         {type} • {size} {isShared ? '• Shared with Lawyer' : '• Private Vault'}
                       </Text>
                     </View>
                   </View>
                   <TouchableOpacity
                     onPress={() => handleDeleteItem(item)}
-                    style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'rgba(239, 68, 68, 0.2)', borderRadius: 6, borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.4)' }}
+                    style={{ paddingHorizontal: 8, paddingVertical: 4, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderRadius: 6, borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.35)' }}
                   >
-                    <Text style={{ color: '#f87171', fontSize: 10, fontWeight: '700' }}>Delete</Text>
+                    <Text style={{ color: '#ef4444', fontSize: 10, fontWeight: '700' }}>Delete</Text>
                   </TouchableOpacity>
                 </View>
               );
             })
           ) : (
-            <Text style={styles.emptyText}>
+            <Text style={[styles.emptyText, !isDarkMode && { color: theme.textMuted }]}>
               No evidence files stored in this vault yet. Use the buttons above to safely add documents, photos, or snaps from your phone.
             </Text>
           )}

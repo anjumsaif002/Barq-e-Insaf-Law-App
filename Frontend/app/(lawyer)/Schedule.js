@@ -200,14 +200,14 @@ export default function Schedule() {
         homeRoute="/(lawyer)/LawyerHome"
         role="lawyer"
         rightElement={
-          <TouchableOpacity style={styles.addBtn} onPress={handleOpenAddModal} activeOpacity={0.8}>
-            <Text style={styles.addBtnText}>+ Add Slot</Text>
+          <TouchableOpacity style={[styles.addBtn, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.12)', borderColor: theme.accent }]} onPress={handleOpenAddModal} activeOpacity={0.8}>
+            <Text style={[styles.addBtnText, !isDarkMode && { color: theme.accent }]}>+ Add Slot</Text>
           </TouchableOpacity>
         }
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>Chamber Consultation Hours</Text>
+        <Text style={[styles.sectionTitle, !isDarkMode && { color: theme.sectionHeader }]}>Chamber Consultation Hours</Text>
         <Text style={[styles.sectionSub, !isDarkMode && { color: theme.textSecondary }]}>
           Set your available consultation hours for verified citizen appointments
         </Text>
@@ -260,49 +260,72 @@ export default function Schedule() {
         onRequestClose={() => setShowAddModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Time Slot</Text>
+              <Text style={[styles.modalTitle, !isDarkMode && { color: theme.textPrimary }]}>Add Time Slot</Text>
               <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                <Text style={styles.modalClose}>×</Text>
+                <Text style={[styles.modalClose, !isDarkMode && { color: theme.textMuted }]}>×</Text>
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalLabel}>Day</Text>
+            <Text style={[styles.modalLabel, !isDarkMode && { color: theme.sectionHeader }]}>Day</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dayChipsRow}>
               {daysOfWeek.map((day) => (
                 <TouchableOpacity 
                   key={day}
-                  style={[styles.dayChip, newDay === day && styles.dayChipActive]}
+                  style={[
+                    styles.dayChip,
+                    !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder },
+                    newDay === day && styles.dayChipActive,
+                  ]}
                   onPress={() => setNewDay(day)}
                 >
-                  <Text style={[styles.dayChipText, newDay === day && styles.dayChipTextActive]}>
+                  <Text style={[
+                    styles.dayChipText,
+                    !isDarkMode && { color: theme.textSecondary },
+                    newDay === day && styles.dayChipTextActive,
+                  ]}>
                     {day}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            <Text style={styles.modalLabel}>Quick Time Presets</Text>
+            <Text style={[styles.modalLabel, !isDarkMode && { color: theme.sectionHeader }]}>Quick Time Presets</Text>
             <View style={styles.presetChipsWrap}>
               {PRESET_TIMES.map((pt) => (
                 <TouchableOpacity
                   key={pt}
-                  style={[styles.presetChip, newTime === pt && styles.presetChipActive]}
+                  style={[
+                    styles.presetChip,
+                    !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder },
+                    newTime === pt && styles.presetChipActive,
+                  ]}
                   onPress={() => setNewTime(pt)}
                 >
-                  <Text style={[styles.presetChipText, newTime === pt && styles.presetChipTextActive]}>
+                  <Text style={[
+                    styles.presetChipText,
+                    !isDarkMode && { color: theme.textSecondary },
+                    newTime === pt && styles.presetChipTextActive,
+                  ]}>
                     {pt}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={styles.modalLabel}>Time Interval</Text>
+            <Text style={[styles.modalLabel, !isDarkMode && { color: theme.sectionHeader }]}>Time Interval</Text>
             <TextInput
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                !isDarkMode && {
+                  backgroundColor: theme.inputBg,
+                  color: theme.textPrimary,
+                  borderColor: theme.inputBorder,
+                },
+              ]}
               placeholder="e.g. 10:00 AM - 01:00 PM"
-              placeholderTextColor="#999"
+              placeholderTextColor={isDarkMode ? "#999" : "#A8A29E"}
               value={newTime}
               onChangeText={setNewTime}
             />
@@ -330,49 +353,72 @@ export default function Schedule() {
         onRequestClose={() => setShowEditModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Time Slot</Text>
+              <Text style={[styles.modalTitle, !isDarkMode && { color: theme.textPrimary }]}>Edit Time Slot</Text>
               <TouchableOpacity onPress={() => setShowEditModal(false)}>
-                <Text style={styles.modalClose}>×</Text>
+                <Text style={[styles.modalClose, !isDarkMode && { color: theme.textMuted }]}>×</Text>
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalLabel}>Day</Text>
+            <Text style={[styles.modalLabel, !isDarkMode && { color: theme.sectionHeader }]}>Day</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.dayChipsRow}>
               {daysOfWeek.map((day) => (
                 <TouchableOpacity 
                   key={day}
-                  style={[styles.dayChip, newDay === day && styles.dayChipActive]}
+                  style={[
+                    styles.dayChip,
+                    !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder },
+                    newDay === day && styles.dayChipActive,
+                  ]}
                   onPress={() => setNewDay(day)}
                 >
-                  <Text style={[styles.dayChipText, newDay === day && styles.dayChipTextActive]}>
+                  <Text style={[
+                    styles.dayChipText,
+                    !isDarkMode && { color: theme.textSecondary },
+                    newDay === day && styles.dayChipTextActive,
+                  ]}>
                     {day}
                   </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            <Text style={styles.modalLabel}>Quick Time Presets</Text>
+            <Text style={[styles.modalLabel, !isDarkMode && { color: theme.sectionHeader }]}>Quick Time Presets</Text>
             <View style={styles.presetChipsWrap}>
               {PRESET_TIMES.map((pt) => (
                 <TouchableOpacity
                   key={pt}
-                  style={[styles.presetChip, newTime === pt && styles.presetChipActive]}
+                  style={[
+                    styles.presetChip,
+                    !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder },
+                    newTime === pt && styles.presetChipActive,
+                  ]}
                   onPress={() => setNewTime(pt)}
                 >
-                  <Text style={[styles.presetChipText, newTime === pt && styles.presetChipTextActive]}>
+                  <Text style={[
+                    styles.presetChipText,
+                    !isDarkMode && { color: theme.textSecondary },
+                    newTime === pt && styles.presetChipTextActive,
+                  ]}>
                     {pt}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={styles.modalLabel}>Time Interval</Text>
+            <Text style={[styles.modalLabel, !isDarkMode && { color: theme.sectionHeader }]}>Time Interval</Text>
             <TextInput
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                !isDarkMode && {
+                  backgroundColor: theme.inputBg,
+                  color: theme.textPrimary,
+                  borderColor: theme.inputBorder,
+                },
+              ]}
               placeholder="e.g. 02:00 PM - 05:00 PM"
-              placeholderTextColor="#999"
+              placeholderTextColor={isDarkMode ? "#999" : "#A8A29E"}
               value={newTime}
               onChangeText={setNewTime}
             />

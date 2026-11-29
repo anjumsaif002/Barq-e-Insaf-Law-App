@@ -203,7 +203,40 @@ class AdminAuthServiceImpl extends AdminAuthService {
     // 5. Instantiate Domain Entity
     const adminEntity = new Admin(adminRow);
 
-    // 6. Generate JWT Access Token
+    // 6. Check 2FA requirement (defaults to true if enabled)
+    const check2FA = await db.query(
+      'SELECT two_factor_enabled FROM users WHERE LOWER(email) = $1',
+      [adminEntity.email.toLowerCase()]
+    );
+    const twoFactorEnabled = check2FA.rows.length === 0 || check2FA.rows[0].two_factor_enabled !== false;
+
+    if (twoFactorEnabled) {
+      const otpService = require('./otpService');
+      await otpService.generateAndSendOtp({ email: adminEntity.email, purpose: 'login_2fa' });
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      const tempToken = jwt.sign(
+        {
+          id: adminEntity.id,
+          userId: adminRow.user_id,
+          email: adminEntity.email,
+          role: 'admin',
+          isSuperAdmin: adminEntity.isSuperAdmin,
+          isTemp2FA: true,
+        },
+        secret,
+        { expiresIn: '10m' }
+      );
+
+      return {
+        requires2FA: true,
+        tempToken,
+        email: adminEntity.email,
+        role: 'admin',
+        message: 'A 2FA verification code has been sent to your email.',
+      };
+    }
+
+    // 7. Generate JWT Access Token (if 2FA was explicitly disabled)
     const token = jwt.sign(
       {
         id: adminEntity.id,

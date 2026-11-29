@@ -14,11 +14,13 @@ const {
   getCitizenConsultations,
   createCitizenConsultation,
   signCitizenConsultation,
+  getConsultationAgreementDoc,
   getCitizenVault,
   addCitizenVaultItem,
   deleteCitizenVaultItem,
   getAllNgos,
   getAllMedia,
+  updateVaultAccess,
 } = require('../controllers/citizenController');
 const { protect } = require('../middleware/auth');
 
@@ -49,10 +51,14 @@ router.post('/:id/cases/:caseId/ngo-request',   requestCaseNgoAid);
 router.get('/:id/consultations',  getCitizenConsultations);
 router.post('/:id/consultations', createCitizenConsultation);
 router.put('/:id/consultations/:consultationId/sign', signCitizenConsultation);
+router.get('/:id/consultations/:consultationId/agreement-doc', getConsultationAgreementDoc);
 
 // ── EVIDENCE VAULT (PRIVATE ENCRYPTED REPOSITORY) ──
 router.get('/:id/vault',          getCitizenVault);
 router.post('/:id/vault',         addCitizenVaultItem);
 router.delete('/:id/vault/:itemId', deleteCitizenVaultItem);
+router.put('/:id/cases/:caseId/vault-access', updateVaultAccess);
+router.put('/:id/consultations/:consultationId/vault-access', updateVaultAccess);
+router.put('/:id/vault-access', updateVaultAccess);
 
 module.exports = router;

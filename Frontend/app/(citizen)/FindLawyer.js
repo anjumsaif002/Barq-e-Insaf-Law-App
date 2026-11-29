@@ -127,7 +127,7 @@ export default function FindLawyer() {
         </View>
 
         {/* FILTER 1: CASE TYPE (FAMILY / PROPERTY) */}
-        <Text style={styles.filterSectionLabel}>Legal Type</Text>
+        <Text style={[styles.filterSectionLabel, !isDarkMode && { color: theme.sectionHeader }]}>Legal Type</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -147,7 +147,7 @@ export default function FindLawyer() {
               <Text
                 style={[
                   styles.filterText,
-                  { color: theme.textSecondary },
+                  { color: selectedType === type ? '#0A0301' : theme.textSecondary },
                   selectedType === type && styles.filterTextActive,
                 ]}
               >
@@ -158,7 +158,7 @@ export default function FindLawyer() {
         </ScrollView>
 
         {/* FILTER 2: SINDH DISTRICT */}
-        <Text style={styles.filterSectionLabel}>Sindh District</Text>
+        <Text style={[styles.filterSectionLabel, !isDarkMode && { color: theme.sectionHeader }]}>Sindh District</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -302,8 +302,8 @@ export default function FindLawyer() {
                   <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
                     {t('lawyer.advocateProfile', 'Advocate Profile')}
                   </Text>
-                  <TouchableOpacity onPress={() => setShowLawyerProfile(false)} style={styles.closeBtn}>
-                    <Text style={styles.closeBtnText}>X</Text>
+                  <TouchableOpacity onPress={() => setShowLawyerProfile(false)} style={[styles.closeBtn, !isDarkMode && { backgroundColor: theme.cardBgSecondary }]}>
+                    <Text style={[styles.closeBtnText, !isDarkMode && { color: theme.accent }]}>X</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -323,7 +323,7 @@ export default function FindLawyer() {
                     <Text style={[styles.profileModalName, { color: theme.textPrimary }]}>
                       {translateLawyerName(selectedLawyer.name) || selectedLawyer.name}
                     </Text>
-                    <Text style={styles.profileModalSpec}>
+                    <Text style={[styles.profileModalSpec, !isDarkMode && { color: theme.sectionHeader }]}>
                       {translateCategory(selectedLawyer.spec) || selectedLawyer.spec}
                     </Text>
                     <Text style={[styles.profileModalLoc, { color: theme.textMuted }]}>
@@ -338,7 +338,7 @@ export default function FindLawyer() {
                       borderColor: theme.surfaceBorder,
                     }
                   ]}>
-                    <Text style={styles.sectionHeading}>Credentials & SBC Status</Text>
+                    <Text style={[styles.sectionHeading, !isDarkMode && { color: theme.sectionHeader }]}>Credentials & SBC Status</Text>
                     <Text style={[styles.modalDetailText, { color: theme.textPrimary }]}>
                       Sindh Bar Council: {selectedLawyer.sbc || 'Verified'}
                     </Text>

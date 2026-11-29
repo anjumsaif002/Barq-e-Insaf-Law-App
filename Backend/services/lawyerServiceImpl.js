@@ -1,3 +1,13 @@
+// High-performance in-memory cache for fast lawyer lookups
+const lawyerMemoryCache = new Map();
+function getLawyerCached(key, ttlMs = 60000) {
+  const entry = lawyerMemoryCache.get(key);
+  if (entry && Date.now() - entry.time < ttlMs) return entry.data;
+  return null;
+}
+function setLawyerCached(key, data) {
+  lawyerMemoryCache.set(key, { data, time: Date.now() });
+}
 const LawyerService = require('./lawyerService');
 const Lawyer = require('../domain/Lawyer');
 const db = require('../config/db');
@@ -71,9 +81,9 @@ class LawyerServiceImpl extends LawyerService {
     let userId = null;
     try {
       const userResult = await db.query(
-        `INSERT INTO users (name, email, password, role, phone, district)
-         VALUES ($1, $2, $3, 'lawyer', $4, $5)
-         ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password
+        `INSERT INTO users (name, email, password, role, phone, district, is_verified, two_factor_enabled)
+         VALUES ($1, $2, $3, 'lawyer', $4, $5, TRUE, TRUE)
+         ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password, is_verified = TRUE
          RETURNING id`,
         [dto.name, dto.email, hashedPassword, dto.phone, dto.district]
       );
@@ -121,6 +131,23 @@ class LawyerServiceImpl extends LawyerService {
 
     const result = await db.query(insertQuery, values);
     const lawyerRow = result.rows[0];
+
+    // Create real-time Admin Notification
+    try {
+      await db.query(
+        `INSERT INTO admin_notifications (title, message, type, entity_type, entity_id)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          `New Advocate Enrolled: ${lawyerRow.name}`,
+          `Advocate ${lawyerRow.name} enrolled on Sindh Bar Council register (${lawyerRow.sbc_number || 'SBC'} · ${lawyerRow.specialty || 'Advocate'}, ${lawyerRow.district || 'Sindh'}).`,
+          'account_created',
+          'lawyer',
+          lawyerRow.id
+        ]
+      );
+    } catch (notifErr) {
+      console.warn('Could not record admin notification for lawyer registration:', notifErr.message);
+    }
 
     // 8. Instantiate Domain Entity
     const lawyerEntity = new Lawyer(lawyerRow);
@@ -214,7 +241,39 @@ class LawyerServiceImpl extends LawyerService {
     // 5. Instantiate Domain Entity
     const lawyerEntity = new Lawyer(lawyerRow);
 
-    // 6. Generate JWT Session Token
+    // 6. Check 2FA requirement (defaults to true if enabled)
+    const check2FA = await db.query(
+      'SELECT two_factor_enabled FROM users WHERE LOWER(email) = $1',
+      [lawyerEntity.email.toLowerCase()]
+    );
+    const twoFactorEnabled = check2FA.rows.length === 0 || check2FA.rows[0].two_factor_enabled !== false;
+
+    if (twoFactorEnabled) {
+      const otpService = require('./otpService');
+      await otpService.generateAndSendOtp({ email: lawyerEntity.email, purpose: 'login_2fa' });
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      const tempToken = jwt.sign(
+        {
+          id: lawyerEntity.id,
+          userId: lawyerRow.user_id,
+          email: lawyerEntity.email,
+          role: 'lawyer',
+          isTemp2FA: true,
+        },
+        secret,
+        { expiresIn: '10m' }
+      );
+
+      return {
+        requires2FA: true,
+        tempToken,
+        email: lawyerEntity.email,
+        role: 'lawyer',
+        message: 'A 2FA verification code has been sent to your email.',
+      };
+    }
+
+    // 7. Generate JWT Session Token (if 2FA was explicitly disabled)
     const token = jwt.sign(
       {
         id: lawyerEntity.id,
@@ -238,6 +297,10 @@ class LawyerServiceImpl extends LawyerService {
    * Retrieves all verified lawyers with optional specialty/district filters
    */
   async getLawyers({ specialty, district } = {}) {
+    const cacheKey = `lawyers_${specialty || 'all'}_${district || 'all'}`;
+    const cached = getLawyerCached(cacheKey, 60000);
+    if (cached) return cached;
+
     let sql = `
       SELECT 
         l.*,
@@ -260,7 +323,9 @@ class LawyerServiceImpl extends LawyerService {
     sql += ` ORDER BY l.id ASC;`;
 
     const { rows } = await db.query(sql, params);
-    return rows.map((r) => new Lawyer(r).toResponse());
+    const result = rows.map((r) => new Lawyer(r).toResponse());
+    setLawyerCached(cacheKey, result);
+    return result;
   }
 
   /**
@@ -376,7 +441,7 @@ class LawyerServiceImpl extends LawyerService {
   /**
    * Retrieves all consultation requests for a specific lawyer
    */
-  async getLawyerRequests(lawyerId) {
+  async getLawyerRequests(lawyerId, query = {}) {
     const lawyerCheck = await db.query('SELECT id, user_id FROM lawyers WHERE id = $1 OR user_id = $1', [lawyerId]);
     if (lawyerCheck.rows.length === 0) {
       const error = new Error('Lawyer not found');
@@ -391,6 +456,7 @@ class LawyerServiceImpl extends LawyerService {
         a.*,
         c.title AS case_title,
         c.description AS case_description,
+        c.vault_access_granted AS case_vault_access_granted,
         COALESCE(ct.full_name, u.name, 'Citizen Client') AS citizen_name,
         COALESCE(ct.phone, u.phone, '') AS citizen_phone,
         COALESCE(ct.email, u.email, '') AS citizen_email,
@@ -399,10 +465,17 @@ class LawyerServiceImpl extends LawyerService {
       LEFT JOIN cases c ON a.case_id = c.id
       LEFT JOIN citizens ct ON a.citizen_id = ct.id
       LEFT JOIN users u ON (ct.user_id = u.id OR a.citizen_id = u.id)
-      WHERE a.lawyer_id = $1 OR a.lawyer_id = $2
+      WHERE (a.lawyer_id = $1 OR a.lawyer_id = $2) AND a.status = $3
       ORDER BY a.created_at DESC
     `;
-    const { rows } = await db.query(sql, [realLawyerId, lawyerUserId]);
+    const reqStatus = (query && query.status) ? query.status : 'pending';
+    const sqlWithFilter = reqStatus === 'all'
+      ? sql.replace('AND a.status = $3', '')
+      : sql;
+    const queryParams = reqStatus === 'all'
+      ? [realLawyerId, lawyerUserId]
+      : [realLawyerId, lawyerUserId, reqStatus];
+    const { rows } = await db.query(sqlWithFilter, queryParams);
 
     // Fetch evidence for these case requests
     const caseIds = rows.map((r) => r.case_id).filter(Boolean);
@@ -438,7 +511,9 @@ class LawyerServiceImpl extends LawyerService {
 
     return rows.map((r) => {
       const cId = r.case_id ? String(r.case_id) : null;
-      const attachedEv = (cId && evidenceMap[cId]) || (Array.isArray(r.shared_evidence) ? r.shared_evidence : []);
+      const isVaultGranted = Boolean(r.vault_access_granted || r.case_vault_access_granted);
+      const rawEv = (cId && evidenceMap[cId]) || (Array.isArray(r.shared_evidence) ? r.shared_evidence : []);
+      const attachedEv = isVaultGranted ? rawEv : [];
 
       return {
         id: String(r.id),
@@ -454,14 +529,17 @@ class LawyerServiceImpl extends LawyerService {
         problemStatement: r.problem_statement || (r.case_summary ? r.case_summary.substring(0, 80) : 'Legal Consultation Request'),
         caseSummary: r.case_summary || r.case_description || '',
         status: r.status || 'pending',
+        vaultAccessGranted: isVaultGranted,
         sharedEvidence: attachedEv,
         evidence: attachedEv,
         timeSlots: Array.isArray(r.time_slots) ? r.time_slots : [],
         lawyerSigned: Boolean(r.lawyer_signed),
         lawyerSignature: r.lawyer_signature,
+        lawyerSignatureSvg: r.lawyer_signature_svg || null,
         lawyerSignedAt: r.lawyer_signed_at,
         citizenSigned: Boolean(r.citizen_signed),
         citizenSignature: r.citizen_signature,
+        citizenSignatureSvg: r.citizen_signature_svg || null,
         citizenSignedAt: r.citizen_signed_at,
         agreementTerms: r.agreement_terms,
         declineReason: r.decline_reason,
@@ -484,6 +562,18 @@ class LawyerServiceImpl extends LawyerService {
     }
 
     const citizenId = data.citizenId || data.citizen_id || null;
+    const caseId = data.caseId || data.case_id || null;
+    if (caseId && citizenId) {
+      const prevDeclinedCheck = await db.query(
+        "SELECT id FROM appointments WHERE citizen_id = $1 AND lawyer_id = $2 AND case_id = $3 AND status = 'declined'",
+        [citizenId, lawyerId, caseId]
+      );
+      if (prevDeclinedCheck.rows.length > 0) {
+        const error = new Error('This advocate previously declined this consultation. Please select another advocate.');
+        error.statusCode = 400;
+        throw error;
+      }
+    }
     const problemStatement = data.problemStatement || data.problem_statement || data.title || 'Legal Consultation Request';
     const caseSummary = data.caseSummary || data.case_summary || data.description || problemStatement;
     const appointmentDate = data.appointmentDate || data.appointment_date || new Date().toISOString().split('T')[0];
@@ -503,13 +593,14 @@ class LawyerServiceImpl extends LawyerService {
       INSERT INTO appointments (
         citizen_id,
         lawyer_id,
+        case_id,
         problem_statement,
         case_summary,
         appointment_date,
         appointment_time,
         status
       )
-      VALUES ($1, $2, $3, $4, $5, $6, 'pending')
+      VALUES ($1, $2, $7, $3, $4, $5, $6, 'pending')
       RETURNING *;
     `;
 
@@ -520,6 +611,7 @@ class LawyerServiceImpl extends LawyerService {
       caseSummary,
       appointmentDate,
       appointmentTime,
+      caseId,
     ]);
 
     return {
@@ -558,6 +650,7 @@ class LawyerServiceImpl extends LawyerService {
     }
 
     const lawyerSignature = data.lawyerSignature || data.signature || 'Advocate Signed (SBC)';
+    const lawyerSignatureSvg = data.lawyerSignatureSvg || data.lawyer_signature_svg || null;
 
     // Update appointment status to agreement_sent with lawyer signature and offered slots
     const updatedApt = await db.query(
@@ -567,10 +660,11 @@ class LawyerServiceImpl extends LawyerService {
            time_slots = $2::jsonb,
            lawyer_signed = true,
            lawyer_signature = $3,
+           lawyer_signature_svg = $4::jsonb,
            lawyer_signed_at = NOW()
-       WHERE id = $4
+       WHERE id = $5
        RETURNING *;`,
-      [agreementTerms, JSON.stringify(timeSlots), lawyerSignature, requestId]
+      [agreementTerms, JSON.stringify(timeSlots), lawyerSignature, lawyerSignatureSvg ? JSON.stringify(lawyerSignatureSvg) : null, requestId]
     );
 
     return {
@@ -640,32 +734,104 @@ class LawyerServiceImpl extends LawyerService {
         c.hearing_date,
         c.notes,
         c.created_at,
+        c.vault_access_granted,
         COALESCE(ct.full_name, u.name, 'Client') AS client_name,
         COALESCE(ct.phone, u.phone, '') AS client_phone,
-        COALESCE(ct.email, u.email, '') AS client_email
+        COALESCE(ct.email, u.email, '') AS client_email,
+        l.name as lawyer_name,
+        l.sbc_number as lawyer_sbc,
+        l.phone as lawyer_phone,
+        l.office_address as lawyer_address
       FROM cases c
       LEFT JOIN users u ON c.citizen_id = u.id
       LEFT JOIN citizens ct ON (ct.user_id = c.citizen_id OR ct.id = c.citizen_id)
-      WHERE c.lawyer_id = $1 OR (c.lawyer_id = $2 AND $2 IS NOT NULL)
+      LEFT JOIN lawyers l ON (c.lawyer_id = l.id OR l.id = $1)
+      WHERE (c.lawyer_id = $1 OR (c.lawyer_id = $2 AND $2 IS NOT NULL)) AND LOWER(c.status) = 'active'
       ORDER BY c.created_at DESC
     `;
 
     const { rows } = await db.query(sql, [realLawyerId, lawyerUserId]);
-    return rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      type: r.type,
-      description: r.description,
-      district: r.district,
-      court: r.court,
-      status: r.status,
-      hearingDate: r.hearing_date,
-      notes: r.notes,
-      clientName: r.client_name,
-      clientPhone: r.client_phone,
-      clientEmail: r.client_email,
-      createdAt: r.created_at,
-    }));
+
+    const caseIds = rows.map((r) => r.id).filter(Boolean);
+    let aptMap = {};
+    let evidenceMap = {};
+    if (caseIds.length > 0) {
+      try {
+        const aptRes = await db.query(
+          `SELECT * FROM appointments WHERE case_id = ANY($1::int[]) OR (lawyer_id = $2 AND status = 'booked') ORDER BY created_at DESC;`,
+          [caseIds, realLawyerId]
+        );
+        aptRes.rows.forEach((apt) => {
+          const k = apt.case_id ? String(apt.case_id) : 'general';
+          if (!aptMap[k]) aptMap[k] = apt;
+        });
+      } catch (aptErr) {
+        console.warn('[BACKEND] Note fetching active case appointments:', aptErr.message);
+      }
+
+      try {
+        const evRes = await db.query(
+          `SELECT * FROM evidence_vault WHERE case_id = ANY($1::int[]) ORDER BY created_at ASC;`,
+          [caseIds]
+        );
+        evRes.rows.forEach((ev) => {
+          const cId = String(ev.case_id);
+          if (!evidenceMap[cId]) evidenceMap[cId] = [];
+          evidenceMap[cId].push({
+            id: String(ev.id),
+            caseId: cId,
+            title: ev.title || 'Evidence',
+            name: ev.title || 'Evidence',
+            type: ev.file_type || 'Photo',
+            fileType: ev.file_type || 'Photo',
+            size: ev.file_size || '1.0 MB',
+            fileSize: ev.file_size || '1.0 MB',
+            uri: ev.file_uri || '',
+            fileUri: ev.file_uri || '',
+            category: ev.category || 'Legal Document',
+            createdAt: ev.created_at,
+          });
+        });
+      } catch (evErr) {
+        console.warn('[BACKEND] Note fetching case evidence:', evErr.message);
+      }
+    }
+
+    return rows.map((r) => {
+      const cIdStr = String(r.id);
+      const apt = aptMap[cIdStr];
+      const isVaultGranted = Boolean(r.vault_access_granted || apt?.vault_access_granted);
+      const attachedEv = isVaultGranted ? (evidenceMap[cIdStr] || []) : [];
+
+      return {
+        id: r.id,
+        title: r.title,
+        type: r.type,
+        description: r.description,
+        district: r.district,
+        court: r.court,
+        status: r.status,
+        hearingDate: r.hearing_date,
+        notes: r.notes,
+        clientName: r.client_name,
+        clientPhone: r.client_phone,
+        clientEmail: r.client_email,
+        vaultAccessGranted: isVaultGranted,
+        evidence: attachedEv,
+        digitalSignature: apt && apt.lawyer_signed ? {
+          certificateId: `SBC-${apt.id}-2026`,
+          signedName: apt.lawyer_signature || r.lawyer_name || 'Advocate',
+          sbcLicense: apt.lawyer_sbc || r.lawyer_sbc || 'SBC Verified',
+          signedAt: apt.lawyer_signed_at ? new Date(apt.lawyer_signed_at).toLocaleDateString('en-GB') : 'Verified',
+          consultancyTime: apt.appointment_time || 'Scheduled Slot',
+          chamberAddress: r.lawyer_address || 'Sindh High Court Bar Chambers',
+          lawyerPhone: r.lawyer_phone || '',
+          lawyerEmail: '',
+          signatureType: 'verified',
+        } : null,
+        createdAt: r.created_at,
+      };
+    });
   }
 
   /**

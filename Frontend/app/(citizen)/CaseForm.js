@@ -92,7 +92,7 @@ export default function CaseForm() {
   useMockStore();
   const router = useRouter();
   const params = useLocalSearchParams();
-  const { isDarkMode } = useAppTheme();
+  const { isDarkMode, theme } = useAppTheme();
   const { t, currentLang, translateDistrict } = useAppTranslation();
 
   const [formData, setFormData] = useState({
@@ -379,8 +379,8 @@ export default function CaseForm() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="#0A0402" />
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]}>
+      <StatusBar barStyle={theme.statusBarStyle} translucent backgroundColor={theme.statusBarBg} />
 
       {/* Header */}
       <AppHeader
@@ -396,34 +396,34 @@ export default function CaseForm() {
         showsVerticalScrollIndicator={false}
       >
         {/* Banner with clean 'Build Your Case' title only */}
-        <View style={styles.caseTypeBanner}>
-          <Text style={styles.caseTypeName}>
+        <View style={[styles.caseTypeBanner, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow, elevation: 2 }]}>
+          <Text style={[styles.caseTypeName, !isDarkMode && { color: theme.sectionHeader }]}>
             {t('citizen.buildCase', 'Build Your Case')}
           </Text>
         </View>
 
         {/* Form Fields */}
         <View style={styles.formGroup}>
-          <Text style={styles.formLabel}>
+          <Text style={[styles.formLabel, !isDarkMode && { color: theme.sectionHeader }]}>
             {t('case.titleLabel', 'CASE TITLE *')}
           </Text>
           <TextInput
-            style={styles.formInput}
+            style={[styles.formInput, !isDarkMode && { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }]}
             placeholder={t('case.titlePlaceholder', 'Enter case title')}
-            placeholderTextColor="#999"
+            placeholderTextColor={theme.textMuted}
             value={formData.title}
             onChangeText={(text) => setFormData({ ...formData, title: text })}
           />
         </View>
 
         <View style={styles.formGroup}>
-          <Text style={styles.formLabel}>
+          <Text style={[styles.formLabel, !isDarkMode && { color: theme.sectionHeader }]}>
             {t('case.descLabel', 'DESCRIPTION *')}
           </Text>
           <TextInput
-            style={[styles.formInput, styles.formTextArea]}
+            style={[styles.formInput, styles.formTextArea, !isDarkMode && { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }]}
             placeholder={t('case.descPlaceholder', 'Describe your case in detail. Include all relevant information.')}
-            placeholderTextColor="#999"
+            placeholderTextColor={theme.textMuted}
             multiline
             numberOfLines={5}
             value={formData.description}

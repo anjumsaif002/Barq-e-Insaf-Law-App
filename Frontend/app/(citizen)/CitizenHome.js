@@ -18,6 +18,7 @@ import {
   lawyers,
   activeCases,
   fetchCitizenDashboard,
+  fetchCitizenCases,
   fetchLawyersList,
   fetchNgosList,
 } from './MockStore';
@@ -43,6 +44,7 @@ export default function CitizenHome() {
     fetchLawyersList();
     fetchNgosList();
     if (currentCitizenId) {
+      fetchCitizenCases(currentCitizenId);
       fetchCitizenDashboard(currentCitizenId);
     }
   }, [currentCitizenId]);
@@ -163,7 +165,7 @@ export default function CitizenHome() {
 
         {/* VERIFIED LAWYERS NEAR YOU */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionLabel}>
+          <Text style={[styles.sectionLabel, !isDarkMode && { color: theme.sectionHeader }]}>
             {currentLang === 'ur'
               ? `${districtDisplay} میں مصدقہ وکلاء`
               : currentLang === 'sd'
@@ -172,7 +174,7 @@ export default function CitizenHome() {
           </Text>
           <TouchableOpacity onPress={() => router.push('/(citizen)/FindLawyer')}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={styles.seeAllText}>{t('common.viewAll', 'View All')}</Text>
+              <Text style={[styles.seeAllText, !isDarkMode && { color: theme.accent }]}>{t('common.viewAll', 'View All')}</Text>
               <Image
                 source={require('../../assets/images/arrow.png')}
                 style={styles.inlineArrowImg}
@@ -191,24 +193,62 @@ export default function CitizenHome() {
             displayLawyers.map((l, i) => (
               <TouchableOpacity
                 key={l.id || i}
-                style={[styles.lawyerCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}
+                style={[
+                  styles.lawyerCard,
+                  !isDarkMode && {
+                    backgroundColor: theme.cardBg,
+                    borderColor: theme.cardBorder,
+                    shadowColor: theme.cardShadow,
+                    elevation: 3,
+                  },
+                ]}
                 activeOpacity={0.84}
                 onPress={() => handleLawyerPress(l)}
               >
                 <View style={styles.lawyerCardTop}>
-                  <View style={[styles.lawyerAvatar, { backgroundColor: 'rgba(255, 149, 0, 0.18)' }]}>
-                    <Text style={styles.lawyerAvatarText}>{l.initials || 'ADV'}</Text>
+                  <View
+                    style={[
+                      styles.lawyerAvatar,
+                      {
+                        backgroundColor: isDarkMode ? 'rgba(255, 149, 0, 0.18)' : 'rgba(234, 88, 12, 0.12)',
+                        borderColor: isDarkMode ? '#FF9500' : theme.accent,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.lawyerAvatarText,
+                        !isDarkMode && { color: theme.accent, fontWeight: '900' },
+                      ]}
+                    >
+                      {l.initials || 'ADV'}
+                    </Text>
                   </View>
-                  <View style={styles.sbcPill}>
-                    <Text style={styles.sbcPillText}>{l.sbc ? `SBC ${l.sbc}` : t('citizen.sbcVerified', 'SBC VERIFIED')}</Text>
+                  <View
+                    style={[
+                      styles.sbcPill,
+                      !isDarkMode && {
+                        backgroundColor: 'rgba(22, 163, 74, 0.12)',
+                        borderColor: 'rgba(22, 163, 74, 0.35)',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.sbcPillText,
+                        !isDarkMode && { color: '#15803d' },
+                      ]}
+                    >
+                      {l.sbc ? `SBC ${l.sbc}` : t('citizen.sbcVerified', 'SBC VERIFIED')}
+                    </Text>
                   </View>
                 </View>
 
                 <Text style={[styles.lawyerName, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={1}>{translateLawyerName(l.name)}</Text>
                 <Text style={[styles.lawyerSpec, !isDarkMode && { color: theme.textMuted }]} numberOfLines={1}>{translateCategory(l.spec) || t('citizen.legalCounsel', 'Legal Counsel')}</Text>
 
-                <View style={styles.lawyerCardFooter}>
-                  <Text style={styles.consultAction}>{t('citizen.requestConsultation', 'Request Legal Consultation →')}</Text>
+                <View style={[styles.lawyerCardFooter, !isDarkMode && { borderTopColor: theme.divider }]}>
+                  <Text style={[styles.consultAction, !isDarkMode && { color: theme.accent }]}>{t('citizen.requestConsultation', 'Request Legal Consultation →')}</Text>
                 </View>
               </TouchableOpacity>
             ))
@@ -221,11 +261,11 @@ export default function CitizenHome() {
 
         {/* ACTIVE CASES */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionLabel}>{t('citizen.myActiveCases', 'My Active Cases')}</Text>
+          <Text style={[styles.sectionLabel, !isDarkMode && { color: theme.sectionHeader }]}>{t('citizen.myActiveCases', 'My Active Cases')}</Text>
           {activeCases.length > 0 && (
             <TouchableOpacity onPress={() => router.push('/(citizen)/MyCases')}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text style={styles.seeAllText}>{t('common.allCases', 'All Cases')}</Text>
+                <Text style={[styles.seeAllText, !isDarkMode && { color: theme.accent }]}>{t('common.allCases', 'All Cases')}</Text>
                 <Image
                   source={require('../../assets/images/arrow.png')}
                   style={styles.inlineArrowImg}
@@ -240,8 +280,8 @@ export default function CitizenHome() {
           <TouchableOpacity style={[styles.noCaseCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]} onPress={handleBuildCase} activeOpacity={0.8}>
             <View style={{ marginBottom: 8 }}>
               <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
-                <Rect x={4} y={3} width={16} height={18} rx={2} stroke="#FFB74D" strokeWidth={1.8} />
-                <Path d="M8 8h8M8 12h8M8 16h5" stroke="#FFB74D" strokeWidth={1.8} strokeLinecap="round" />
+                <Rect x={4} y={3} width={16} height={18} rx={2} stroke={isDarkMode ? '#FFB74D' : theme.accent} strokeWidth={1.8} />
+                <Path d="M8 8h8M8 12h8M8 16h5" stroke={isDarkMode ? '#FFB74D' : theme.accent} strokeWidth={1.8} strokeLinecap="round" />
               </Svg>
             </View>
             <Text style={[styles.noCaseTitle, !isDarkMode && { color: theme.textPrimary }]}>{t('citizen.noActiveCases', 'No Active Cases Yet')}</Text>
@@ -253,7 +293,15 @@ export default function CitizenHome() {
           activeCases.slice(0, 3).map((c, i) => (
             <TouchableOpacity
               key={c.id || i}
-              style={[styles.caseItem, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}
+              style={[
+                styles.caseItem,
+                !isDarkMode && {
+                  backgroundColor: theme.cardBg,
+                  borderColor: theme.cardBorder,
+                  shadowColor: theme.cardShadow,
+                  elevation: 2,
+                },
+              ]}
               activeOpacity={0.84}
               onPress={() => handleCasePress(c)}
             >
@@ -262,8 +310,26 @@ export default function CitizenHome() {
                 <Text style={[styles.caseTitle, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={1}>{translateDynamic(c.title)}</Text>
                 <Text style={[styles.caseSub, !isDarkMode && { color: theme.textMuted }]}>{translateCategory(c.type || 'Legal Matter')} · {translateDistrict(c.district || userData.district || 'Sindh')}</Text>
               </View>
-              <View style={[styles.statusBadge, { backgroundColor: c.status === 'Active' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(245, 158, 11, 0.15)' }]}>
-                <Text style={[styles.badgeText, { color: c.status === 'Active' ? '#4ade80' : '#f59e0b' }]}>
+              <View
+                style={[
+                  styles.statusBadge,
+                  {
+                    backgroundColor: c.status === 'Active'
+                      ? (isDarkMode ? 'rgba(34, 197, 94, 0.15)' : 'rgba(22, 163, 74, 0.12)')
+                      : (isDarkMode ? 'rgba(245, 158, 11, 0.15)' : 'rgba(217, 119, 6, 0.12)'),
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgeText,
+                    {
+                      color: c.status === 'Active'
+                        ? (isDarkMode ? '#4ade80' : '#15803d')
+                        : (isDarkMode ? '#f59e0b' : '#b45309'),
+                    },
+                  ]}
+                >
                   {t('common.' + (c.status || 'Active').toLowerCase(), c.status || 'Active')}
                 </Text>
               </View>
@@ -272,18 +338,34 @@ export default function CitizenHome() {
         )}
 
         {/* INSTITUTIONAL PARTNERS: NGO & MEDIA */}
-        <Text style={[styles.sectionLabel, { marginTop: 20 }]}>
+        <Text style={[styles.sectionLabel, { marginTop: 20 }, !isDarkMode && { color: theme.sectionHeader }]}>
           {t('citizen.institutionalSupport', 'Institutional Legal Aid & Media Support')}
         </Text>
         <View style={styles.partnerCardsContainer}>
           {/* NCHD Card */}
           <TouchableOpacity
-            style={[styles.partnerCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}
+            style={[
+              styles.partnerCard,
+              !isDarkMode && {
+                backgroundColor: theme.cardBg,
+                borderColor: theme.cardBorder,
+                shadowColor: theme.cardShadow,
+                elevation: 3,
+              },
+            ]}
             activeOpacity={0.84}
             onPress={() => router.push({ pathname: '/NCHDInfo', params: { from: 'citizen' } })}
           >
             <View style={styles.partnerTop}>
-              <View style={styles.partnerAvatar}>
+              <View
+                style={[
+                  styles.partnerAvatar,
+                  !isDarkMode && {
+                    backgroundColor: 'rgba(234, 88, 12, 0.08)',
+                    borderColor: 'rgba(234, 88, 12, 0.35)',
+                  },
+                ]}
+              >
                 <Image
                   source={require('../../assets/images/ngo.png')}
                   style={{ width: 34, height: 34 }}
@@ -291,8 +373,23 @@ export default function CitizenHome() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <View style={styles.partnerPill}>
-                  <Text style={styles.partnerPillText}>{t('citizen.govtNgoAid', 'GOVT / NGO LEGAL AID')}</Text>
+                <View
+                  style={[
+                    styles.partnerPill,
+                    !isDarkMode && {
+                      backgroundColor: 'rgba(234, 88, 12, 0.10)',
+                      borderColor: 'rgba(234, 88, 12, 0.25)',
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.partnerPillText,
+                      !isDarkMode && { color: theme.sectionHeader },
+                    ]}
+                  >
+                    {t('citizen.govtNgoAid', 'GOVT / NGO LEGAL AID')}
+                  </Text>
                 </View>
                 <Text style={[styles.partnerTitle, !isDarkMode && { color: theme.textPrimary }]}>
                   {t('National Commission for Human Development (NCHD)')}
@@ -302,8 +399,8 @@ export default function CitizenHome() {
                 </Text>
               </View>
             </View>
-            <View style={styles.partnerBottomRow}>
-              <Text style={styles.partnerActionText}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
+            <View style={[styles.partnerBottomRow, !isDarkMode && { borderTopColor: theme.divider }]}>
+              <Text style={[styles.partnerActionText, !isDarkMode && { color: theme.accent }]}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
               <Image
                 source={require('../../assets/images/arrow.png')}
                 style={styles.inlineArrowImg}
@@ -314,12 +411,28 @@ export default function CitizenHome() {
 
           {/* KTN News Card */}
           <TouchableOpacity
-            style={[styles.partnerCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}
+            style={[
+              styles.partnerCard,
+              !isDarkMode && {
+                backgroundColor: theme.cardBg,
+                borderColor: theme.cardBorder,
+                shadowColor: theme.cardShadow,
+                elevation: 3,
+              },
+            ]}
             activeOpacity={0.84}
             onPress={() => router.push({ pathname: '/KTNNewsInfo', params: { from: 'citizen' } })}
           >
             <View style={styles.partnerTop}>
-              <View style={styles.partnerAvatar}>
+              <View
+                style={[
+                  styles.partnerAvatar,
+                  !isDarkMode && {
+                    backgroundColor: 'rgba(245, 158, 11, 0.10)',
+                    borderColor: 'rgba(245, 158, 11, 0.35)',
+                  },
+                ]}
+              >
                 <Image
                   source={require('../../assets/images/media.png')}
                   style={{ width: 34, height: 34 }}
@@ -327,8 +440,16 @@ export default function CitizenHome() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <View style={[styles.partnerPill, { backgroundColor: 'rgba(245, 158, 11, 0.18)', borderColor: 'rgba(245, 158, 11, 0.35)' }]}>
-                  <Text style={[styles.partnerPillText, { color: '#F59E0B' }]}>{t('24/7 BROADCAST JOURNALISM')}</Text>
+                <View
+                  style={[
+                    styles.partnerPill,
+                    {
+                      backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.18)' : 'rgba(245, 158, 11, 0.12)',
+                      borderColor: isDarkMode ? 'rgba(245, 158, 11, 0.35)' : 'rgba(245, 158, 11, 0.30)',
+                    },
+                  ]}
+                >
+                  <Text style={[styles.partnerPillText, { color: isDarkMode ? '#F59E0B' : '#B45309' }]}>{t('24/7 BROADCAST JOURNALISM')}</Text>
                 </View>
                 <Text style={[styles.partnerTitle, !isDarkMode && { color: theme.textPrimary }]}>
                   {t('KTN News (Kawish Television Network)')}
@@ -338,8 +459,8 @@ export default function CitizenHome() {
                 </Text>
               </View>
             </View>
-            <View style={styles.partnerBottomRow}>
-              <Text style={styles.partnerActionText}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
+            <View style={[styles.partnerBottomRow, !isDarkMode && { borderTopColor: theme.divider }]}>
+              <Text style={[styles.partnerActionText, !isDarkMode && { color: theme.accent }]}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
               <Image
                 source={require('../../assets/images/arrow.png')}
                 style={styles.inlineArrowImg}

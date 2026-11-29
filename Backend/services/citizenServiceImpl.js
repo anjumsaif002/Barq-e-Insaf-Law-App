@@ -1,3 +1,18 @@
+// High-performance in-memory cache for instant citizen responses
+const citizenMemoryCache = new Map();
+function getCitizenCached(key, ttlMs = 15000) {
+  const entry = citizenMemoryCache.get(key);
+  if (entry && Date.now() - entry.time < ttlMs) return entry.data;
+  return null;
+}
+function setCitizenCached(key, data) {
+  citizenMemoryCache.set(key, { data, time: Date.now() });
+}
+function invalidateCitizenCache(prefix = '') {
+  for (const k of citizenMemoryCache.keys()) {
+    if (!prefix || k.startsWith(prefix)) citizenMemoryCache.delete(k);
+  }
+}
 const CitizenService = require('./citizenService');
 const Citizen = require('../domain/Citizen');
 const db = require('../config/db');
@@ -60,9 +75,9 @@ class CitizenServiceImpl extends CitizenService {
     let userId = null;
     try {
       const userResult = await db.query(
-        `INSERT INTO users (name, email, password, role, phone, district)
-         VALUES ($1, $2, $3, 'citizen', $4, $5)
-         ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password
+        `INSERT INTO users (name, email, password, role, phone, district, is_verified, two_factor_enabled)
+         VALUES ($1, $2, $3, 'citizen', $4, $5, TRUE, TRUE)
+         ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password, is_verified = TRUE
          RETURNING id`,
         [dto.fullName, dto.email, hashedPassword, dto.phone, dto.district]
       );
@@ -82,9 +97,10 @@ class CitizenServiceImpl extends CitizenService {
         district,
         city,
         password,
-        user_id
+        user_id,
+        is_verified
       )
-      VALUES ($1, $2, $3, $4, $4, $5, $6)
+      VALUES ($1, $2, $3, $4, $4, $5, $6, TRUE)
       RETURNING *;
     `;
 
@@ -99,6 +115,23 @@ class CitizenServiceImpl extends CitizenService {
 
     const result = await db.query(insertQuery, values);
     const createdRow = result.rows[0];
+
+    // Create real-time Admin Notification
+    try {
+      await db.query(
+        `INSERT INTO admin_notifications (title, message, type, entity_type, entity_id)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          `New Citizen Registered: ${createdRow.full_name}`,
+          `${createdRow.full_name} registered from ${createdRow.district || createdRow.city || 'Sindh'} · Phone: ${createdRow.phone || '—'}`,
+          'account_created',
+          'citizen',
+          createdRow.id
+        ]
+      );
+    } catch (notifErr) {
+      console.warn('Could not record admin notification for citizen registration:', notifErr.message);
+    }
 
     // 7. Create Domain Entity
     const citizenEntity = new Citizen(createdRow);
@@ -190,7 +223,39 @@ class CitizenServiceImpl extends CitizenService {
     // 5. Instantiate Domain Entity
     const citizenEntity = new Citizen(citizenRow);
 
-    // 6. Generate JWT Session Token
+    // 6. Check 2FA requirement (defaults to true if enabled)
+    const check2FA = await db.query(
+      'SELECT two_factor_enabled FROM users WHERE LOWER(email) = $1',
+      [citizenEntity.email.toLowerCase()]
+    );
+    const twoFactorEnabled = check2FA.rows.length === 0 || check2FA.rows[0].two_factor_enabled !== false;
+
+    if (twoFactorEnabled) {
+      const otpService = require('./otpService');
+      await otpService.generateAndSendOtp({ email: citizenEntity.email, purpose: 'login_2fa' });
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      const tempToken = jwt.sign(
+        {
+          id: citizenEntity.id,
+          userId: citizenRow.user_id,
+          email: citizenEntity.email,
+          role: 'citizen',
+          isTemp2FA: true,
+        },
+        secret,
+        { expiresIn: '10m' }
+      );
+
+      return {
+        requires2FA: true,
+        tempToken,
+        email: citizenEntity.email,
+        role: 'citizen',
+        message: 'A 2FA verification code has been sent to your email.',
+      };
+    }
+
+    // 7. Generate JWT Session Token (if 2FA was explicitly disabled)
     const token = jwt.sign(
       {
         id: citizenEntity.id,
@@ -214,12 +279,22 @@ class CitizenServiceImpl extends CitizenService {
    * Retrieves single citizen by ID along with real-time case & vault statistics
    */
   async getCitizenById(id) {
-    let result = await db.query('SELECT * FROM citizens WHERE id = $1', [id]);
-    if (result.rows.length === 0) {
-      // Fallback check by user_id
-      result = await db.query('SELECT * FROM citizens WHERE user_id = $1', [id]);
-    }
+    const cacheKey = `citizen_profile_${id}`;
+    const cached = getCitizenCached(cacheKey, 15000);
+    if (cached) return cached;
 
+    const sql = `
+      SELECT 
+        c.*,
+        (SELECT COUNT(*) FROM cases WHERE citizen_id IN (c.id, c.user_id) AND status = 'active') as active_count,
+        (SELECT COUNT(*) FROM cases WHERE citizen_id IN (c.id, c.user_id) AND status = 'pending') as pending_count,
+        (SELECT COUNT(*) FROM evidence_vault WHERE citizen_id = c.id) as vault_count,
+        (SELECT COUNT(*) FROM appointments WHERE citizen_id = c.id) as apts_count
+      FROM citizens c
+      WHERE c.id = $1 OR c.user_id = $1
+      LIMIT 1;
+    `;
+    const result = await db.query(sql, [id]);
     if (result.rows.length === 0) {
       const error = new Error('Citizen not found');
       error.statusCode = 404;
@@ -227,28 +302,16 @@ class CitizenServiceImpl extends CitizenService {
     }
 
     const row = result.rows[0];
-    const citizenId = row.id;
-    const userId = row.user_id;
-
-    // Single fast real-time counts query from database
-    const countSql = `
-      SELECT 
-        (SELECT COUNT(*) FROM cases WHERE citizen_id IN ($1, $2) AND status = 'active') as active_count,
-        (SELECT COUNT(*) FROM cases WHERE citizen_id IN ($1, $2) AND status = 'pending') as pending_count,
-        (SELECT COUNT(*) FROM evidence_vault WHERE citizen_id = $1) as vault_count,
-        (SELECT COUNT(*) FROM appointments WHERE citizen_id = $1) as apts_count;
-    `;
-    const countResult = await db.query(countSql, [citizenId, userId || -1]);
-    const counts = countResult.rows[0] || {};
-
     const stats = {
-      activeCasesCount: parseInt(counts.active_count || 0),
-      pendingCasesCount: parseInt(counts.pending_count || 0),
-      totalVaultItems: parseInt(counts.vault_count || 0),
-      consultationsCount: parseInt(counts.apts_count || 0),
+      activeCasesCount: parseInt(row.active_count || 0),
+      pendingCasesCount: parseInt(row.pending_count || 0),
+      totalVaultItems: parseInt(row.vault_count || 0),
+      consultationsCount: parseInt(row.apts_count || 0),
     };
 
-    return new Citizen({ ...row, stats }).toResponse();
+    const profileResponse = new Citizen({ ...row, stats }).toResponse();
+    setCitizenCached(cacheKey, profileResponse);
+    return profileResponse;
   }
 
   /**
@@ -330,12 +393,9 @@ class CitizenServiceImpl extends CitizenService {
    * Retrieves all active/pending/closed cases for a citizen
    */
   async getCitizenCases(citizenId) {
-    let check = await db.query('SELECT id, user_id FROM citizens WHERE id = $1', [citizenId]);
-    if (check.rows.length === 0) {
-      check = await db.query('SELECT id, user_id FROM citizens WHERE user_id = $1', [citizenId]);
-    }
-    const realCitizenId = check.rows[0]?.id || citizenId;
-    const realUserId = check.rows[0]?.user_id || -1;
+    const cacheKey = `citizen_cases_${citizenId}`;
+    const cached = getCitizenCached(cacheKey, 10000);
+    if (cached) return cached;
 
     const sql = `
       SELECT 
@@ -347,11 +407,13 @@ class CitizenServiceImpl extends CitizenService {
         l.district as lawyer_district
       FROM cases c
       LEFT JOIN lawyers l ON c.lawyer_id = l.id
-      WHERE c.citizen_id = $1 OR (c.citizen_id = $2 AND $2 != -1)
+      WHERE c.citizen_id = $1 
+         OR c.citizen_id IN (SELECT user_id FROM citizens WHERE id = $1)
+         OR c.citizen_id IN (SELECT id FROM citizens WHERE user_id = $1)
       ORDER BY c.created_at DESC;
     `;
 
-    const { rows } = await db.query(sql, [realCitizenId, realUserId]);
+    const { rows } = await db.query(sql, [citizenId]);
 
     // Fetch evidence and active consultations for these cases
     const caseIds = rows.map((r) => r.id);
@@ -360,12 +422,23 @@ class CitizenServiceImpl extends CitizenService {
 
     if (caseIds.length > 0) {
       try {
-        const evResult = await db.query(
-          `SELECT * FROM evidence_vault 
-           WHERE case_id = ANY($1::int[]) OR (case_id IS NULL AND citizen_id = $2)
-           ORDER BY created_at ASC;`,
-          [caseIds, realCitizenId]
-        );
+        const [evResult, aptResult] = await Promise.all([
+          db.query(
+            `SELECT * FROM evidence_vault 
+             WHERE case_id = ANY($1::int[]) OR (case_id IS NULL AND citizen_id = $2)
+             ORDER BY created_at ASC;`,
+            [caseIds, citizenId]
+          ).catch(() => ({ rows: [] })),
+          db.query(
+            `SELECT a.*, l.name as lawyer_name, l.phone as lawyer_phone, l.office_address as lawyer_address, l.sbc_number as lawyer_sbc, l.specialty as lawyer_specialty
+             FROM appointments a
+             LEFT JOIN lawyers l ON a.lawyer_id = l.id
+             WHERE a.case_id = ANY($1::int[]) OR a.citizen_id = $2
+             ORDER BY a.created_at DESC;`,
+            [caseIds, citizenId]
+          ).catch(() => ({ rows: [] }))
+        ]);
+
         evResult.rows.forEach((ev) => {
           const cKey = ev.case_id ? String(ev.case_id) : 'unassigned';
           if (!evidenceMap[cKey]) evidenceMap[cKey] = [];
@@ -384,19 +457,6 @@ class CitizenServiceImpl extends CitizenService {
             createdAt: ev.created_at,
           });
         });
-      } catch (evErr) {
-        console.warn('[BACKEND] Note fetching case evidence:', evErr.message);
-      }
-
-      try {
-        const aptResult = await db.query(
-          `SELECT a.*, l.name as lawyer_name, l.phone as lawyer_phone, l.office_address as lawyer_address, l.sbc_number as lawyer_sbc, l.specialty as lawyer_specialty
-           FROM appointments a
-           LEFT JOIN lawyers l ON a.lawyer_id = l.id
-           WHERE a.case_id = ANY($1::int[]) OR a.citizen_id = $2
-           ORDER BY a.created_at DESC;`,
-          [caseIds, realCitizenId]
-        );
         aptResult.rows.forEach((apt) => {
           const cKey = apt.case_id ? String(apt.case_id) : 'unassigned';
           if (!consultMap[cKey]) {
@@ -415,9 +475,12 @@ class CitizenServiceImpl extends CitizenService {
               appointmentTime: apt.appointment_time,
               lawyerSigned: Boolean(apt.lawyer_signed),
               lawyerSignature: apt.lawyer_signature,
+              lawyerSignatureSvg: apt.lawyer_signature_svg || null,
               citizenSigned: Boolean(apt.citizen_signed),
               citizenSignature: apt.citizen_signature,
+              citizenSignatureSvg: apt.citizen_signature_svg || null,
               agreementTerms: apt.agreement_terms,
+              vaultAccessGranted: Boolean(apt.vault_access_granted),
               createdAt: apt.created_at,
             };
           }
@@ -427,10 +490,15 @@ class CitizenServiceImpl extends CitizenService {
       }
     }
 
-    return rows.map((r) => {
+    const formattedCases = rows.map((r) => {
       const cIdStr = String(r.id);
       const caseEv = evidenceMap[cIdStr] || [];
-      const caseConsult = consultMap[cIdStr] || null;
+      const caseConsult = consultMap[cIdStr] ||
+        Object.values(consultMap).find((apt) => {
+          if (apt.caseId && String(apt.caseId) === cIdStr) return true;
+          if (!apt.caseId && r.title && apt.problemStatement && apt.problemStatement.trim().toLowerCase() === r.title.trim().toLowerCase()) return true;
+          return false;
+        }) || null;
 
       return {
         id: cIdStr,
@@ -439,7 +507,16 @@ class CitizenServiceImpl extends CitizenService {
         description: r.description,
         district: r.district,
         court: r.court || 'District Court',
-        status: r.status ? (r.status.charAt(0).toUpperCase() + r.status.slice(1)) : 'Active',
+        status: (() => {
+          if (caseConsult) {
+            if (caseConsult.status === 'booked') return 'Active';
+            if (caseConsult.status === 'agreement_sent') return 'Pending Agreement';
+            if (caseConsult.status === 'pending') return 'Pending Consultation';
+            if (caseConsult.status === 'declined') return 'Declined';
+          }
+          if (r.status && r.status.toLowerCase() === 'active') return 'Active';
+          return 'Pending';
+        })(),
         hearingDate: r.hearing_date,
         notes: r.notes,
         mediaRequested: Boolean(r.media_coverage_requested),
@@ -450,6 +527,7 @@ class CitizenServiceImpl extends CitizenService {
         ngoNotes: r.ngo_notes || '',
         evidence: caseEv,
         consultation: caseConsult,
+        vaultAccessGranted: Boolean(r.vault_access_granted || caseConsult?.vaultAccessGranted),
         lawyer: r.lawyer_id ? {
           id: r.lawyer_id,
           name: r.lawyer_name,
@@ -468,6 +546,9 @@ class CitizenServiceImpl extends CitizenService {
         createdAt: r.created_at,
       };
     });
+
+    setCitizenCached(cacheKey, formattedCases);
+    return formattedCases;
   }
 
   /**
@@ -522,6 +603,9 @@ class CitizenServiceImpl extends CitizenService {
       mediaContactAllowed,
       mediaStatus,
     ]);
+
+    invalidateCitizenCache('citizen_cases_');
+    invalidateCitizenCache('citizen_profile_');
 
     return {
       message: 'Case built successfully!',
@@ -752,6 +836,7 @@ class CitizenServiceImpl extends CitizenService {
       citizenSignedAt: r.citizen_signed_at,
       agreementTerms: r.agreement_terms,
       declineReason: r.decline_reason,
+      vaultAccessGranted: Boolean(r.vault_access_granted),
       createdAt: r.created_at,
     }));
   }
@@ -780,6 +865,18 @@ class CitizenServiceImpl extends CitizenService {
       throw error;
     }
 
+    const checkCaseId = data.caseId || null;
+    if (checkCaseId) {
+      const checkDeclinedAdvocate = await db.query(
+        "SELECT id FROM appointments WHERE citizen_id = $1 AND lawyer_id = $2 AND case_id = $3 AND status = 'declined'",
+        [realCitizenId, lawyerId, checkCaseId]
+      );
+      if (checkDeclinedAdvocate.rows.length > 0) {
+        const error = new Error('This advocate previously declined this consultation. Please select another advocate.');
+        error.statusCode = 400;
+        throw error;
+      }
+    }
     const problemStatement = data.problemStatement || data.title || 'Legal Consultation Request';
     const caseSummary = data.caseSummary || data.description || problemStatement;
     const appointmentDate = data.appointmentDate || new Date().toISOString().split('T')[0];
@@ -863,6 +960,9 @@ class CitizenServiceImpl extends CitizenService {
       }
     }
 
+    invalidateCitizenCache('citizen_cases_');
+    invalidateCitizenCache('citizen_profile_');
+
     return {
       message: 'Consultation request submitted to lawyer successfully!',
       appointment: rows[0],
@@ -893,6 +993,7 @@ class CitizenServiceImpl extends CitizenService {
     const apt = aptRes.rows[0];
     const selectedSlot = data.selectedTimeSlot || data.appointmentTime || '10:00 AM';
     const citizenSignature = data.citizenSignature || data.signature || 'Citizen Signed';
+    const citizenSignatureSvg = data.citizenSignatureSvg || data.citizen_signature_svg || null;
     const appointmentDate = data.appointmentDate || apt.appointment_date || new Date().toISOString().split('T')[0];
 
     const updateSql = `
@@ -902,8 +1003,9 @@ class CitizenServiceImpl extends CitizenService {
           appointment_time = $2,
           citizen_signed = true,
           citizen_signature = $3,
+          citizen_signature_svg = $4::jsonb,
           citizen_signed_at = NOW()
-      WHERE id = $4
+      WHERE id = $5
       RETURNING *;
     `;
 
@@ -911,6 +1013,7 @@ class CitizenServiceImpl extends CitizenService {
       appointmentDate,
       selectedSlot,
       citizenSignature,
+      citizenSignatureSvg ? JSON.stringify(citizenSignatureSvg) : null,
       consultationId,
     ]);
 
@@ -944,6 +1047,9 @@ class CitizenServiceImpl extends CitizenService {
         }
       }
     }
+
+    invalidateCitizenCache('citizen_cases_');
+    invalidateCitizenCache('citizen_profile_');
 
     return {
       success: true,
@@ -1192,6 +1298,144 @@ class CitizenServiceImpl extends CitizenService {
       role: r.role || 'media',
       initials: (r.channel_name || r.full_name || 'M').split(' ').map(w => w[0]).join('').substring(0, 3).toUpperCase(),
     }));
+  }
+
+  /**
+   * Generates official consultation agreement document for download/viewing
+   */
+  async getConsultationAgreementDoc(citizenId, consultationId, query = {}) {
+    let check = await db.query('SELECT id, user_id FROM citizens WHERE id = $1', [citizenId]);
+    if (check.rows.length === 0) {
+      check = await db.query('SELECT id, user_id FROM citizens WHERE user_id = $1', [citizenId]);
+    }
+    const realCitizenId = check.rows[0]?.id || citizenId;
+
+    const aptRes = await db.query(
+      `SELECT a.*,
+              l.name as lawyer_name, l.phone as lawyer_phone, l.specialty, l.sbc_number, l.office_address, l.district as lawyer_district,
+              COALESCE(ct.full_name, u.name, 'Citizen Client') as citizen_name,
+              COALESCE(ct.phone, u.phone, '') as citizen_phone,
+              COALESCE(ct.cnic, '') as citizen_cnic,
+              COALESCE(ct.district, u.district, 'Sindh') as citizen_district,
+              c.title as case_title, c.type as case_type, c.description as case_description, c.court as case_court, c.district as case_district
+       FROM appointments a
+       LEFT JOIN lawyers l ON a.lawyer_id = l.id
+       LEFT JOIN citizens ct ON a.citizen_id = ct.id
+       LEFT JOIN users u ON (ct.user_id = u.id OR a.citizen_id = u.id)
+       LEFT JOIN cases c ON a.case_id = c.id
+       WHERE a.id = $1 AND (a.citizen_id = $2 OR $2 IS NULL)
+       ORDER BY a.created_at DESC`,
+      [consultationId, realCitizenId]
+    );
+
+    if (aptRes.rows.length === 0) {
+      const error = new Error('Consultation agreement not found');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const apt = aptRes.rows[0];
+    const caseData = {
+      id: apt.case_id,
+      title: apt.case_title || apt.problem_statement,
+      type: apt.case_type || 'Civil / Property Law',
+      description: apt.case_description || apt.case_summary,
+      court: apt.case_court || 'District & Sessions Court',
+      district: apt.case_district || apt.citizen_district,
+    };
+
+    const lawyer = {
+      name: apt.lawyer_name,
+      sbc_number: apt.sbc_number,
+      specialty: apt.specialty,
+      phone: apt.lawyer_phone,
+      office_address: apt.office_address,
+      district: apt.lawyer_district,
+    };
+
+    const citizen = {
+      full_name: apt.citizen_name,
+      phone: apt.citizen_phone,
+      cnic: apt.citizen_cnic,
+      district: apt.citizen_district,
+    };
+
+    const { generateAgreementDocHtml } = require('../utils/agreementDocGenerator');
+    const html = generateAgreementDocHtml({
+      caseData,
+      appointment: apt,
+      lawyer,
+      citizen,
+    });
+
+    return {
+      success: true,
+      html,
+      appointment: apt,
+      case: caseData,
+      lawyer,
+      citizen,
+    };
+  }
+
+  /**
+   * Updates citizen evidence vault access authorization for a case / consultation
+   */
+  async updateVaultAccess(citizenId, { caseId, consultationId, isGranted }) {
+    let check = await db.query('SELECT id, user_id FROM citizens WHERE id = $1', [citizenId]);
+    if (check.rows.length === 0) {
+      check = await db.query('SELECT id, user_id FROM citizens WHERE user_id = $1', [citizenId]);
+    }
+    const realCitizenId = check.rows[0]?.id || citizenId;
+    const grantedBool = Boolean(isGranted);
+
+    // If caseId is provided, update cases table
+    if (caseId) {
+      await db.query(
+        'UPDATE cases SET vault_access_granted = $1, updated_at = NOW() WHERE id = $2 AND citizen_id = $3',
+        [grantedBool, caseId, realCitizenId]
+      );
+      // Also update appointments associated with this case
+      await db.query(
+        'UPDATE appointments SET vault_access_granted = $1 WHERE case_id = $2 AND citizen_id = $3',
+        [grantedBool, caseId, realCitizenId]
+      );
+      // Update evidence_vault items for this case
+      await db.query(
+        'UPDATE evidence_vault SET is_shared_with_lawyer = $1 WHERE case_id = $2 AND citizen_id = $3',
+        [grantedBool, caseId, realCitizenId]
+      );
+    }
+
+    // If consultationId is provided, update appointments table
+    if (consultationId) {
+      const aptRes = await db.query(
+        'UPDATE appointments SET vault_access_granted = $1 WHERE id = $2 AND citizen_id = $3 RETURNING case_id',
+        [grantedBool, consultationId, realCitizenId]
+      );
+      const linkedCaseId = aptRes.rows[0]?.case_id;
+      if (linkedCaseId) {
+        await db.query(
+          'UPDATE cases SET vault_access_granted = $1, updated_at = NOW() WHERE id = $2 AND citizen_id = $3',
+          [grantedBool, linkedCaseId, realCitizenId]
+        );
+        await db.query(
+          'UPDATE evidence_vault SET is_shared_with_lawyer = $1 WHERE case_id = $2 AND citizen_id = $3',
+          [grantedBool, linkedCaseId, realCitizenId]
+        );
+      }
+    }
+
+    invalidateCitizenCache('citizen_cases_');
+    invalidateCitizenCache('citizen_profile_');
+    return {
+      message: grantedBool
+        ? 'Evidence vault access granted to advocate'
+        : 'Evidence vault access revoked / locked',
+      isGranted: grantedBool,
+      caseId: caseId || null,
+      consultationId: consultationId || null,
+    };
   }
 }
 

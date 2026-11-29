@@ -117,7 +117,18 @@ export default function MyCases() {
                   <Text style={[styles.caseTitle, { color: theme.textPrimary }]} numberOfLines={1}>{c.title}</Text>
                   <Text style={[styles.caseMeta, { color: theme.textMuted }]}>{c.type || 'Legal Matter'} · {c.district || userData.district || 'Sindh'}</Text>
                 </View>
-                <Text style={styles.badgeText}>{c.status || 'Active'}</Text>
+                <Text
+                  style={[
+                    styles.badgeText,
+                    !isDarkMode && {
+                      color: c.status === 'Active' ? '#15803d' : '#b45309',
+                      backgroundColor: c.status === 'Active' ? 'rgba(22, 163, 74, 0.12)' : 'rgba(217, 119, 6, 0.12)',
+                      borderColor: c.status === 'Active' ? 'rgba(22, 163, 74, 0.35)' : 'rgba(217, 119, 6, 0.35)',
+                    },
+                  ]}
+                >
+                  {c.status || 'Active'}
+                </Text>
               </View>
 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, borderTopWidth: 1, borderTopColor: theme.divider, paddingTop: 8 }}>
@@ -125,7 +136,7 @@ export default function MyCases() {
                   Filed: {c.filingDate || c.date || 'Recent'}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#FF9500' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: theme.accent }}>
                     {t('citizen.caseDetails', 'View Matter Details')}
                   </Text>
                   <Image

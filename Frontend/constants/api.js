@@ -32,7 +32,7 @@ const getDevHost = () => {
   }
 
   // 4. Current active laptop Wi-Fi IP fallback
-  return '192.168.100.246';
+  return '192.168.156.161';
 };
 
 const host = getDevHost();

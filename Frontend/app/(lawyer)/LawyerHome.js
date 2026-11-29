@@ -121,10 +121,10 @@ export default function LawyerHome() {
 
         {/* NEW CLIENT REQUESTS */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionLabel}>{t('lawyer.newClientRequests', 'New Client Requests')} ({pendingRequests.length})</Text>
+          <Text style={[styles.sectionLabel, !isDarkMode && { color: theme.sectionHeader }]}>{t('lawyer.newClientRequests', 'New Client Requests')} ({pendingRequests.length})</Text>
           <TouchableOpacity onPress={() => router.push('/(lawyer)/CaseRequests')}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={styles.seeAllText}>{t('common.viewAll', 'View All')}</Text>
+              <Text style={[styles.seeAllText, !isDarkMode && { color: theme.accent }]}>{t('common.viewAll', 'View All')}</Text>
               <Image
                 source={require('../../assets/images/arrow.png')}
                 style={styles.inlineArrowImg}
@@ -135,22 +135,22 @@ export default function LawyerHome() {
         </View>
 
         {pendingRequests.length === 0 ? (
-          <View style={[styles.reqCard, { paddingVertical: 20, alignItems: 'center' }]}>
-            <Text style={[styles.reqDesc, { textAlign: 'center' }]}>{t('lawyer.noPendingRequests', 'No pending case requests at this time.')}</Text>
+          <View style={[styles.reqCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }, { paddingVertical: 20, alignItems: 'center' }]}>
+            <Text style={[styles.reqDesc, !isDarkMode && { color: theme.textMuted }, { textAlign: 'center' }]}>{t('lawyer.noPendingRequests', 'No pending case requests at this time.')}</Text>
           </View>
         ) : (
           pendingRequests.slice(0, 3).map((r, i) => (
             <TouchableOpacity
               key={r.id || i}
-              style={styles.reqCard}
+              style={[styles.reqCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow, elevation: 3 }]}
               activeOpacity={0.84}
               onPress={() => router.push('/(lawyer)/CaseRequests')}
             >
               <View style={styles.reqTop}>
-                <Text style={styles.reqName}>{r.name} - {translateCategory(r.spec) || r.spec}</Text>
+                <Text style={[styles.reqName, !isDarkMode && { color: theme.textPrimary }]}>{r.name} - {translateCategory(r.spec) || r.spec}</Text>
                 <Text style={styles.badgeNew}>{t('common.new', 'New')}</Text>
               </View>
-              <Text style={styles.reqDesc} numberOfLines={2}>
+              <Text style={[styles.reqDesc, !isDarkMode && { color: theme.textSecondary }]} numberOfLines={2}>
                 {translateDynamic(r.desc || r.problemStatement || 'Consultation requested')}
               </Text>
             </TouchableOpacity>
@@ -158,33 +158,33 @@ export default function LawyerHome() {
         )}
 
         {/* QUICK ACTIONS */}
-        <Text style={[styles.sectionLabel, { marginTop: 14 }]}>{t('lawyer.chamberQuickActions', 'Chamber Quick Actions')}</Text>
+        <Text style={[styles.sectionLabel, { marginTop: 14 }, !isDarkMode && { color: theme.sectionHeader }]}>{t('lawyer.chamberQuickActions', 'Chamber Quick Actions')}</Text>
         <View style={styles.quickGrid}>
           {quickActions.map((q, i) => (
             <TouchableOpacity
               key={i}
-              style={styles.quickCard}
+              style={[styles.quickCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow, elevation: 2 }]}
               activeOpacity={0.82}
               onPress={() => router.push(q.route)}
             >
-              <Text style={styles.quickTitle}>{t(q.title)}</Text>
+              <Text style={[styles.quickTitle, !isDarkMode && { color: theme.textPrimary }]}>{t(q.title)}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
         {/* INSTITUTIONAL PARTNERS: NGO & MEDIA */}
-        <Text style={[styles.sectionLabel, { marginTop: 20 }]}>
+        <Text style={[styles.sectionLabel, { marginTop: 20 }, !isDarkMode && { color: theme.sectionHeader }]}>
           {t('lawyer.institutionalPartners', 'Institutional Partners: Legal Aid & Media')}
         </Text>
         <View style={styles.partnerCardsContainer}>
           {/* NCHD Card */}
           <TouchableOpacity
-            style={styles.partnerCard}
+            style={[styles.partnerCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow, elevation: 3 }]}
             activeOpacity={0.84}
             onPress={() => router.push({ pathname: '/NCHDInfo', params: { from: 'lawyer' } })}
           >
             <View style={styles.partnerTop}>
-              <View style={styles.partnerAvatar}>
+              <View style={[styles.partnerAvatar, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.08)', borderColor: 'rgba(234, 88, 12, 0.35)' }]}>
                 <Image
                   source={require('../../assets/images/ngo.png')}
                   style={{ width: 34, height: 34 }}
@@ -192,19 +192,19 @@ export default function LawyerHome() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <View style={styles.partnerPill}>
-                  <Text style={styles.partnerPillText}>{t('COMMUNITY LEGAL AID & EDUCATION')}</Text>
+                <View style={[styles.partnerPill, !isDarkMode && { backgroundColor: 'rgba(234, 88, 12, 0.10)', borderColor: 'rgba(234, 88, 12, 0.25)' }]}>
+                  <Text style={[styles.partnerPillText, !isDarkMode && { color: theme.sectionHeader }]}>{t('COMMUNITY LEGAL AID & EDUCATION')}</Text>
                 </View>
-                <Text style={styles.partnerTitle}>
+                <Text style={[styles.partnerTitle, !isDarkMode && { color: theme.textPrimary }]}>
                   {t('National Commission for Human Development (NCHD)')}
                 </Text>
-                <Text style={styles.partnerSub}>
+                <Text style={[styles.partnerSub, !isDarkMode && { color: theme.textMuted }]}>
                   {t('Pro-bono advocate coordination, grassroots litigation & literacy')}
                 </Text>
               </View>
             </View>
-            <View style={styles.partnerBottomRow}>
-              <Text style={styles.partnerActionText}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
+            <View style={[styles.partnerBottomRow, !isDarkMode && { borderTopColor: theme.divider }]}>
+              <Text style={[styles.partnerActionText, !isDarkMode && { color: theme.accent }]}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
               <Image
                 source={require('../../assets/images/arrow.png')}
                 style={styles.inlineArrowImg}
@@ -215,12 +215,12 @@ export default function LawyerHome() {
 
           {/* KTN News Card */}
           <TouchableOpacity
-            style={styles.partnerCard}
+            style={[styles.partnerCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow, elevation: 3 }]}
             activeOpacity={0.84}
             onPress={() => router.push({ pathname: '/KTNNewsInfo', params: { from: 'lawyer' } })}
           >
             <View style={styles.partnerTop}>
-              <View style={styles.partnerAvatar}>
+              <View style={[styles.partnerAvatar, !isDarkMode && { backgroundColor: 'rgba(245, 158, 11, 0.10)', borderColor: 'rgba(245, 158, 11, 0.35)' }]}>
                 <Image
                   source={require('../../assets/images/media.png')}
                   style={{ width: 34, height: 34 }}
@@ -228,19 +228,19 @@ export default function LawyerHome() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <View style={[styles.partnerPill, { backgroundColor: 'rgba(245, 158, 11, 0.18)', borderColor: 'rgba(245, 158, 11, 0.35)' }]}>
-                  <Text style={[styles.partnerPillText, { color: '#F59E0B' }]}>{t('COURT & LEGAL BROADCAST DESK')}</Text>
+                <View style={[styles.partnerPill, { backgroundColor: isDarkMode ? 'rgba(245, 158, 11, 0.18)' : 'rgba(245, 158, 11, 0.12)', borderColor: isDarkMode ? 'rgba(245, 158, 11, 0.35)' : 'rgba(245, 158, 11, 0.30)' }]}>
+                  <Text style={[styles.partnerPillText, { color: isDarkMode ? '#F59E0B' : '#B45309' }]}>{t('COURT & LEGAL BROADCAST DESK')}</Text>
                 </View>
-                <Text style={styles.partnerTitle}>
+                <Text style={[styles.partnerTitle, !isDarkMode && { color: theme.textPrimary }]}>
                   {t('KTN News (Kawish Television Network)')}
                 </Text>
-                <Text style={styles.partnerSub}>
+                <Text style={[styles.partnerSub, !isDarkMode && { color: theme.textMuted }]}>
                   {t('Sindh court reporting, investigative media & legal grievance desk')}
                 </Text>
               </View>
             </View>
-            <View style={styles.partnerBottomRow}>
-              <Text style={styles.partnerActionText}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
+            <View style={[styles.partnerBottomRow, !isDarkMode && { borderTopColor: theme.divider }]}>
+              <Text style={[styles.partnerActionText, !isDarkMode && { color: theme.accent }]}>{t('lawyer.viewInfo', 'View Info, Mission & Contact Email')}</Text>
               <Image
                 source={require('../../assets/images/arrow.png')}
                 style={styles.inlineArrowImg}

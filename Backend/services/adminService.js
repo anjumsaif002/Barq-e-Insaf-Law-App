@@ -571,6 +571,7 @@ class AdminService {
         COALESCE(n.status, 'Active') AS status,
         n.is_verified,
         n.created_at,
+        n.compliance_documents,
         (SELECT COUNT(*)::int FROM cases WHERE ngo_assistance_offered = TRUE) AS cases_assisted_count
       FROM ngos n
       ${whereClause}
@@ -602,7 +603,8 @@ class AdminService {
         n.resource_person,
         COALESCE(n.status, 'Active') AS status,
         n.is_verified,
-        n.created_at
+        n.created_at,
+        n.compliance_documents
       FROM ngos n
       WHERE n.id = $1;
     `;
@@ -762,6 +764,8 @@ class AdminService {
         COALESCE(m.status, 'Active') AS status,
         m.is_verified,
         m.created_at,
+        COALESCE(m.active_journalists, 5) AS active_journalists,
+        m.compliance_documents,
         (SELECT COUNT(*)::int FROM media_stories WHERE media_id = m.id) AS stories_published_count
       FROM media m
       ${whereClause}
@@ -794,7 +798,9 @@ class AdminService {
         m.registration_number,
         COALESCE(m.status, 'Active') AS status,
         m.is_verified,
-        m.created_at
+        m.created_at,
+        COALESCE(m.active_journalists, 5) AS active_journalists,
+        m.compliance_documents
       FROM media m
       WHERE m.id = $1;
     `;

@@ -25,6 +25,7 @@ import { saveSession } from '../constants/authStore';
 import { setLawyerProfileFromUser } from './(lawyer)/MockStore';
 import { setCitizenProfileFromUser } from './(citizen)/MockStore';
 import { useAppTranslation } from '../utils/translationHelper';
+import VerifyOtpModal from '../components/VerifyOtpModal';
 
 const roleConfig = {
   citizen: {
@@ -276,13 +277,37 @@ export default function LoginScreen() {
   const [errors,      setErrors]      = useState({});
   const [rememberMe,  setRememberMe]  = useState(true);
 
-  // Forgot password modal state
-  const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
-  const [forgotError, setForgotError] = useState('');
+  // 2FA login state
+  const [twoFactorState, setTwoFactorState] = useState({
+    visible: false,
+    tempToken: '',
+    email: '',
+    targetRoute: '',
+    currentRole: '',
+  });
 
-  const handleSendResetLink = () => {
+  // Signup email OTP verification state
+  const [signupOtpState, setSignupOtpState] = useState({
+    visible: false,
+    email: '',
+    endpoint: '',
+    payload: null,
+    targetRoute: '',
+    currentRole: '',
+  });
+
+  // Forgot password modal state (2-step recovery)
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotStep, setForgotStep] = useState(1); // 1 = enter email, 2 = enter otp & new password
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPass, setForgotNewPass] = useState('');
+  const [forgotConfirmPass, setForgotConfirmPass] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotSuccess, setForgotSuccess] = useState('');
+
+  const handleSendResetCode = async () => {
     if (!forgotEmail.trim()) {
       setForgotError('Please enter your email address.');
       return;
@@ -293,14 +318,160 @@ export default function LoginScreen() {
       return;
     }
     setForgotError('');
-    setForgotSubmitted(true);
+    setForgotLoading(true);
+
+    try {
+      const res = await api.post('/auth/forgot-password', {
+        email: forgotEmail.trim().toLowerCase(),
+      });
+      setForgotStep(2);
+      setForgotSuccess(res.data?.message || 'A 6-digit recovery code has been sent to your email.');
+    } catch (err) {
+      setForgotError(err.response?.data?.message || err.message || 'Failed to send recovery code.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleCompletePasswordReset = async () => {
+    if (!forgotOtp.trim() || forgotOtp.trim().length < 6) {
+      setForgotError('Please enter the 6-digit verification code.');
+      return;
+    }
+    if (!forgotNewPass || forgotNewPass.length < 8) {
+      setForgotError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (forgotNewPass !== forgotConfirmPass) {
+      setForgotError('Passwords do not match.');
+      return;
+    }
+
+    setForgotError('');
+    setForgotLoading(true);
+
+    try {
+      const res = await api.post('/auth/reset-password', {
+        email: forgotEmail.trim().toLowerCase(),
+        otp: forgotOtp.trim(),
+        newPassword: forgotNewPass,
+      });
+
+      Alert.alert(
+        'Password Reset Successful',
+        res.data?.message || 'Your password has been reset. You can now log in with your new credentials.',
+        [{ text: 'Log In Now', onPress: () => closeForgotModal() }]
+      );
+      setEmail(forgotEmail.trim());
+      setActiveTab('login');
+      closeForgotModal();
+    } catch (err) {
+      setForgotError(err.response?.data?.message || err.message || 'Failed to reset password.');
+    } finally {
+      setForgotLoading(false);
+    }
   };
 
   const closeForgotModal = () => {
     setShowForgotModal(false);
+    setForgotStep(1);
     setForgotEmail('');
-    setForgotSubmitted(false);
+    setForgotOtp('');
+    setForgotNewPass('');
+    setForgotConfirmPass('');
+    setForgotLoading(false);
     setForgotError('');
+    setForgotSuccess('');
+  };
+
+  // 2FA Verification Handlers
+  const handleVerify2FA = async (code) => {
+    const res = await api.post('/auth/verify-2fa', {
+      tempToken: twoFactorState.tempToken,
+      otp: code,
+    });
+    if (res.data && res.data.token) {
+      const userObj = res.data.lawyer || res.data.citizen || res.data.ngo || res.data.media || res.data.admin || res.data.user;
+      saveSession({
+        token: res.data.token,
+        role: twoFactorState.currentRole,
+        user: userObj,
+        id: userObj?.id,
+      });
+      if (twoFactorState.currentRole === 'lawyer' && userObj) setLawyerProfileFromUser(userObj);
+      if (twoFactorState.currentRole === 'citizen' && userObj) setCitizenProfileFromUser(userObj);
+
+      const target = twoFactorState.targetRoute;
+      setTwoFactorState({ visible: false, tempToken: '', email: '', targetRoute: '', currentRole: '' });
+
+      if (Platform.OS === 'web') {
+        router.replace(target);
+      } else {
+        router.replace(target);
+      }
+    }
+  };
+
+  const handleResend2FA = async () => {
+    await api.post('/auth/send-otp', {
+      email: twoFactorState.email,
+      purpose: 'login_2fa',
+    });
+  };
+
+  // Signup OTP Verification Handlers
+  const handleVerifySignupOtp = async (code) => {
+    // 1. Verify OTP code
+    await api.post('/auth/verify-otp', {
+      email: signupOtpState.email,
+      otp: code,
+      purpose: 'signup_verification',
+    });
+
+    // 2. Perform Account Registration
+    const response = await api.post(signupOtpState.endpoint, signupOtpState.payload);
+    if (response.data && (response.data.token || response.data.success !== false)) {
+      try {
+        const userObj = response.data.lawyer || response.data.citizen || response.data.ngo || response.data.media || response.data.admin || response.data.user;
+        saveSession({
+          token: response.data.token,
+          role: signupOtpState.currentRole,
+          user: userObj,
+          id: userObj?.id,
+        });
+        if (signupOtpState.currentRole === 'lawyer' && userObj) setLawyerProfileFromUser(userObj);
+        if (signupOtpState.currentRole === 'citizen' && userObj) setCitizenProfileFromUser(userObj);
+      } catch (_) {}
+
+      try {
+        api.post('/translate/trigger', {
+          name: name.trim(),
+          fullName: name.trim(),
+          district: district.trim(),
+          role: signupOtpState.currentRole,
+        }).catch(() => {});
+      } catch (_) {}
+
+      const target = signupOtpState.targetRoute;
+      setSignupOtpState({ visible: false, email: '', endpoint: '', payload: null, targetRoute: '', currentRole: '' });
+
+      if (Platform.OS === 'web') {
+        router.replace(target);
+      } else {
+        Alert.alert(
+          'Registration Successful',
+          'Your email has been verified! Welcome to Barq-e-Insaf.',
+          [{ text: 'Continue', onPress: () => router.replace(target) }]
+        );
+      }
+    }
+  };
+
+  const handleResendSignupOtp = async () => {
+    await api.post('/auth/send-otp', {
+      email: signupOtpState.email,
+      purpose: 'signup_verification',
+    });
   };
 
   const strength = getPasswordStrength(password);
@@ -362,6 +533,18 @@ export default function LoginScreen() {
       });
 
       console.log('[AUTH] Login response:', response.data);
+
+      // Check if Two-Factor Authentication (2FA) is required
+      if (response.data && response.data.requires2FA) {
+        setTwoFactorState({
+          visible: true,
+          tempToken: response.data.tempToken,
+          email: response.data.email || cleanEmail,
+          targetRoute: targetRoute,
+          currentRole: currentRole,
+        });
+        return;
+      }
 
       if (response.data && (response.data.token || response.data.success !== false)) {
         try {
@@ -495,45 +678,23 @@ export default function LoginScreen() {
         };
       }
 
-      console.log(`[AUTH] Registering via ${endpoint}`, payload);
-      const response = await api.post(endpoint, payload);
-      console.log('[AUTH] Register response:', response.data);
+      // 6-digit Email OTP Verification before creating account
+      const cleanSignupEmail = email.trim().toLowerCase();
+      console.log(`[AUTH] Dispatching signup OTP to ${cleanSignupEmail}`);
+      await api.post('/auth/send-otp', {
+        email: cleanSignupEmail,
+        purpose: 'signup_verification',
+      });
 
-      if (response.data && (response.data.token || response.data.success !== false)) {
-        try {
-          const userObj = response.data.lawyer || response.data.citizen || response.data.ngo || response.data.media || response.data.admin || response.data.user;
-          saveSession({
-            token: response.data.token,
-            role: currentRole,
-            user: userObj,
-            id: userObj?.id,
-          });
-          if (currentRole === 'lawyer' && userObj) setLawyerProfileFromUser(userObj);
-          if (currentRole === 'citizen' && userObj) setCitizenProfileFromUser(userObj);
-        } catch (_) {}
-
-        // Automatically trigger translation for newly created account data
-        try {
-          api.post('/translate/trigger', {
-            name: name.trim(),
-            fullName: name.trim(),
-            district: district.trim(),
-            role: currentRole,
-          }).catch(() => {});
-        } catch (_) {}
-
-        const successMsg = response.data.message || 'Registration successful! Welcome to Barq-e-Insaf.';
-        if (Platform.OS === 'web') {
-          router.replace(targetRoute);
-        } else {
-          Alert.alert('Registration Successful', successMsg, [
-            {
-              text: 'Proceed to Dashboard',
-              onPress: () => router.replace(targetRoute),
-            },
-          ]);
-        }
-      }
+      setSignupOtpState({
+        visible: true,
+        email: cleanSignupEmail,
+        endpoint,
+        payload,
+        targetRoute,
+        currentRole,
+      });
+      return;
     } catch (err) {
       console.error('[AUTH] Registration error:', err.response?.data || err.message);
       let serverMessage = err.response?.data?.message || null;
@@ -1161,10 +1322,10 @@ export default function LoginScreen() {
                 </TouchableOpacity>
               </View>
 
-              {!forgotSubmitted ? (
+              {forgotStep === 1 ? (
                 <>
                   <Text style={styles.forgotModalSubtitle}>
-                    {t('auth.resetDesc', 'Enter your registered email address to receive password reset instructions.')}
+                    {t('auth.resetDesc', 'Enter your registered email address to receive a 6-digit password reset security code.')}
                   </Text>
                   
                   <Text style={[styles.inputLabel, { marginTop: 16 }]}>{t('auth.emailLabel', 'Email Address').toUpperCase()}</Text>
@@ -1189,42 +1350,137 @@ export default function LoginScreen() {
                     <TouchableOpacity 
                       style={styles.forgotCancelBtn}
                       onPress={closeForgotModal}
+                      disabled={forgotLoading}
                     >
                       <Text style={styles.forgotCancelText}>{t('common.cancel', 'Cancel')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity 
                       style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
-                      onPress={handleSendResetLink}
+                      onPress={handleSendResetCode}
+                      disabled={forgotLoading}
                     >
-                      <Text style={styles.forgotSubmitText}>{t('auth.sendResetLink', 'Send Reset Link')}</Text>
+                      {forgotLoading ? (
+                        <ActivityIndicator size="small" color="#0A0402" />
+                      ) : (
+                        <Text style={styles.forgotSubmitText}>Send Recovery Code</Text>
+                      )}
                     </TouchableOpacity>
                   </View>
                 </>
               ) : (
-                <View style={{ alignItems: 'center', paddingVertical: 14 }}>
-                  <View style={styles.forgotSuccessOrb}>
-                    <View style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: '#4ade80' }} />
-                  </View>
-                  <Text style={styles.forgotSuccessTitle}>Reset Link Sent</Text>
-                  <Text style={styles.forgotSuccessSubtitle}>
-                    Password recovery instructions have been sent to:
-                  </Text>
-                  <Text style={styles.forgotSuccessEmail}>{forgotEmail.trim()}</Text>
-                  <Text style={styles.forgotSuccessNote}>
-                    Please check your inbox (and spam folder) to reset your account password.
+                <>
+                  <Text style={styles.forgotModalSubtitle}>
+                    Enter the 6-digit security code sent to {forgotEmail.trim()} and choose your new password.
                   </Text>
 
-                  <TouchableOpacity 
-                    style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500', width: '100%', marginTop: 20 }]}
-                    onPress={closeForgotModal}
-                  >
-                    <Text style={styles.forgotSubmitText}>Done</Text>
-                  </TouchableOpacity>
-                </View>
+                  {forgotSuccess ? (
+                    <Text style={{ color: '#22c55e', fontSize: 11.5, fontWeight: '700', marginTop: 8 }}>
+                      {forgotSuccess}
+                    </Text>
+                  ) : null}
+
+                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>6-DIGIT VERIFICATION CODE</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        color: '#FFFFFF',
+                        borderBottomColor: '#FF9500',
+                        fontSize: 20,
+                        fontWeight: '900',
+                        letterSpacing: 6,
+                        textAlign: 'center',
+                      },
+                    ]}
+                    placeholder="123456"
+                    placeholderTextColor="rgba(255, 238, 220, 0.4)"
+                    value={forgotOtp}
+                    onChangeText={(v) => {
+                      setForgotOtp(v.replace(/[^0-9]/g, '').slice(0, 6));
+                      if (forgotError) setForgotError('');
+                    }}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    autoFocus
+                  />
+
+                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>NEW PASSWORD</Text>
+                  <TextInput
+                    style={[styles.input, { color: '#FFFFFF', borderBottomColor: '#FF9500' }]}
+                    placeholder="At least 8 characters"
+                    placeholderTextColor="rgba(255, 238, 220, 0.65)"
+                    value={forgotNewPass}
+                    onChangeText={(v) => {
+                      setForgotNewPass(v);
+                      if (forgotError) setForgotError('');
+                    }}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+
+                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>CONFIRM NEW PASSWORD</Text>
+                  <TextInput
+                    style={[styles.input, { color: '#FFFFFF', borderBottomColor: '#FF9500' }]}
+                    placeholder="Re-type new password"
+                    placeholderTextColor="rgba(255, 238, 220, 0.65)"
+                    value={forgotConfirmPass}
+                    onChangeText={(v) => {
+                      setForgotConfirmPass(v);
+                      if (forgotError) setForgotError('');
+                    }}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+
+                  {forgotError ? (
+                    <Text style={[styles.errorText, { marginTop: 8 }]}>{forgotError}</Text>
+                  ) : null}
+
+                  <View style={styles.forgotBtnRow}>
+                    <TouchableOpacity 
+                      style={styles.forgotCancelBtn}
+                      onPress={() => setForgotStep(1)}
+                      disabled={forgotLoading}
+                    >
+                      <Text style={styles.forgotCancelText}>Back</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
+                      onPress={handleCompletePasswordReset}
+                      disabled={forgotLoading}
+                    >
+                      {forgotLoading ? (
+                        <ActivityIndicator size="small" color="#0A0402" />
+                      ) : (
+                        <Text style={styles.forgotSubmitText}>Reset Password</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </>
               )}
             </View>
           </View>
         </Modal>
+
+        {/* ── TWO-FACTOR AUTHENTICATION (2FA) MODAL ── */}
+        <VerifyOtpModal
+          visible={twoFactorState.visible}
+          email={twoFactorState.email}
+          purpose="login_2fa"
+          onVerify={handleVerify2FA}
+          onResend={handleResend2FA}
+          onClose={() => setTwoFactorState({ visible: false, tempToken: '', email: '', targetRoute: '', currentRole: '' })}
+        />
+
+        {/* ── SIGNUP EMAIL VERIFICATION OTP MODAL ── */}
+        <VerifyOtpModal
+          visible={signupOtpState.visible}
+          email={signupOtpState.email}
+          purpose="signup_verification"
+          onVerify={handleVerifySignupOtp}
+          onResend={handleResendSignupOtp}
+          onClose={() => setSignupOtpState({ visible: false, email: '', endpoint: '', payload: null, targetRoute: '', currentRole: '' })}
+        />
       </View>
     </KeyboardAvoidingView>
   );

@@ -119,6 +119,10 @@ export default function CaseRequests() {
         },
         currentLawyerId
       );
+      const reqIdx = caseRequests.findIndex((item) => String(item.id) === String(agreementTargetReq.id));
+      if (reqIdx !== -1) {
+        caseRequests.splice(reqIdx, 1);
+      }
       setAgreementModalVisible(false);
       setAgreementTargetReq(null);
       Alert.alert(
@@ -217,6 +221,39 @@ export default function CaseRequests() {
     emptyText: {
       color: isDark ? '#FFFFFF' : '#1A0F07',
     },
+    vaultNotice: {
+      backgroundColor: isDark ? 'rgba(25, 12, 5, 0.72)' : '#FBF7F0',
+      borderColor: isDark ? 'rgba(255, 149, 0, 0.35)' : 'rgba(234, 88, 12, 0.25)',
+    },
+    vaultTitle: {
+      color: isDark ? '#FF9500' : '#C2410C',
+    },
+    vaultDesc: {
+      color: isDark ? 'rgba(255, 235, 215, 0.75)' : '#44403C',
+    },
+    confirmedCard: {
+      backgroundColor: isDark ? 'rgba(20, 12, 6, 0.96)' : '#FFFFFF',
+      borderColor: isDark ? 'rgba(74, 222, 128, 0.40)' : 'rgba(22, 163, 74, 0.35)',
+    },
+    confirmedName: {
+      color: isDark ? '#FFFFFF' : '#1A0C04',
+    },
+    phoneRow: {
+      backgroundColor: isDark ? 'rgba(0,0,0,0.3)' : '#F3EFEA',
+    },
+    phoneText: {
+      color: isDark ? '#FFFFFF' : '#1A0C04',
+    },
+    agreementSentBanner: {
+      backgroundColor: isDark ? 'rgba(245, 158, 11, 0.15)' : 'rgba(245, 158, 11, 0.10)',
+      borderColor: isDark ? '#F59E0B' : '#EA580C',
+    },
+    agreementSentTitle: {
+      color: isDark ? '#FBBF24' : '#C2410C',
+    },
+    agreementSentText: {
+      color: isDark ? 'rgba(255, 220, 180, 0.85)' : '#44403C',
+    },
   };
 
   const uniqueRequests = React.useMemo(() => {
@@ -286,19 +323,19 @@ export default function CaseRequests() {
                 {/* ── EVIDENCE VAULT PRIVACY & ENCRYPTION CONTROL ── */}
                 {!isBooked ? (
                   // STATE A: REQUEST SENT / PENDING / AGREEMENT SENT -> EVIDENCE IS 100% HIDDEN FROM LAWYER
-                  <View style={styles.vaultEncryptedNoticeBox}>
+                  <View style={[styles.vaultEncryptedNoticeBox, dynamicStyles.vaultNotice]}>
                     <View style={styles.vaultEncryptedHeader}>
                       <View style={styles.vaultLockIconBadge}>
                         <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-                          <Rect x={3} y={11} width={18} height={11} rx={2} stroke="#FF9500" strokeWidth={2} />
-                          <Path d="M7 11V7a5 5 0 0110 0v4" stroke="#FF9500" strokeWidth={2} strokeLinecap="round" />
+                          <Rect x={3} y={11} width={18} height={11} rx={2} stroke={isDark ? "#FF9500" : "#EA580C"} strokeWidth={2} />
+                          <Path d="M7 11V7a5 5 0 0110 0v4" stroke={isDark ? "#FF9500" : "#EA580C"} strokeWidth={2} strokeLinecap="round" />
                         </Svg>
                       </View>
-                      <Text style={styles.vaultEncryptedTitle}>
+                      <Text style={[styles.vaultEncryptedTitle, dynamicStyles.vaultTitle]}>
                         Evidence Vault Protected (Citizen Privacy)
                       </Text>
                     </View>
-                    <Text style={styles.vaultEncryptedDesc}>
+                    <Text style={[styles.vaultEncryptedDesc, dynamicStyles.vaultDesc]}>
                       Evidence files remain encrypted in the citizen's vault. Only the grievance and person's name are visible during initial intake. Evidence access is unlocked only after the consultation agreement is signed and the citizen grants vault authorization.
                     </Text>
                   </View>
@@ -307,11 +344,11 @@ export default function CaseRequests() {
                   evidence.length > 0 ? (
                     <View style={styles.evidenceContainer}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                        <Text style={styles.evidenceLabel}>
+                        <Text style={[styles.evidenceLabel, !isDark && { color: '#C2410C' }]}>
                           Client-Authorized Evidence Vault ({evidence.length} {evidence.length === 1 ? 'item' : 'items'}):
                         </Text>
                         <View style={{ backgroundColor: 'rgba(34, 197, 94, 0.18)', borderWidth: 1, borderColor: '#22C55E', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1.5 }}>
-                          <Text style={{ color: '#4ADE80', fontSize: 9, fontWeight: '800' }}>Decrypted</Text>
+                          <Text style={{ color: isDark ? '#4ADE80' : '#15803D', fontSize: 9, fontWeight: '800' }}>Decrypted</Text>
                         </View>
                       </View>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.evidenceThumbRow}>
@@ -353,27 +390,27 @@ export default function CaseRequests() {
                       </ScrollView>
                     </View>
                   ) : (
-                    <View style={styles.vaultEncryptedNoticeBox}>
-                      <Text style={styles.vaultEncryptedDesc}>
+                    <View style={[styles.vaultEncryptedNoticeBox, dynamicStyles.vaultNotice]}>
+                      <Text style={[styles.vaultEncryptedDesc, dynamicStyles.vaultDesc]}>
                         No evidence files attached by client for this case.
                       </Text>
                     </View>
                   )
                 ) : (
                   // STATE C: BOOKED BUT CITIZEN HAS NOT GRANTED VAULT PERMISSION YET
-                  <View style={[styles.vaultEncryptedNoticeBox, { borderColor: 'rgba(245, 158, 11, 0.35)' }]}>
+                  <View style={[styles.vaultEncryptedNoticeBox, dynamicStyles.vaultNotice, { borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : 'rgba(234, 88, 12, 0.25)' }]}>
                     <View style={styles.vaultEncryptedHeader}>
                       <View style={styles.vaultLockIconBadge}>
                         <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-                          <Rect x={3} y={11} width={18} height={11} rx={2} stroke="#FFA726" strokeWidth={2} />
-                          <Path d="M7 11V7a5 5 0 0110 0v4" stroke="#FFA726" strokeWidth={2} strokeLinecap="round" />
+                          <Rect x={3} y={11} width={18} height={11} rx={2} stroke={isDark ? "#FFA726" : "#EA580C"} strokeWidth={2} />
+                          <Path d="M7 11V7a5 5 0 0110 0v4" stroke={isDark ? "#FFA726" : "#EA580C"} strokeWidth={2} strokeLinecap="round" />
                         </Svg>
                       </View>
-                      <Text style={styles.vaultEncryptedTitle}>
+                      <Text style={[styles.vaultEncryptedTitle, dynamicStyles.vaultTitle]}>
                         Evidence Vault Awaiting Client Permission
                       </Text>
                     </View>
-                    <Text style={styles.vaultEncryptedDesc}>
+                    <Text style={[styles.vaultEncryptedDesc, dynamicStyles.vaultDesc]}>
                       Consultation retainer confirmed. Evidence files remain encrypted in the client's vault until authorized by the citizen from their dashboard.
                     </Text>
                   </View>
@@ -381,30 +418,30 @@ export default function CaseRequests() {
 
                 {/* ── STATE 1: BOOKED -> DISPLAY MUTUAL CLIENT CONTACT CARD ── */}
                 {isBooked ? (
-                  <View style={styles.confirmedClientCard}>
+                  <View style={[styles.confirmedClientCard, dynamicStyles.confirmedCard]}>
                     <View style={styles.confirmedClientHeader}>
                       <View style={styles.confirmedClientBadge}>
                         <Text style={styles.confirmedClientBadgeText}>Consultation Confirmed</Text>
                       </View>
-                      <Text style={{ fontSize: 11, color: '#4ADE80', fontWeight: '700' }}>
+                      <Text style={{ fontSize: 11, color: isDark ? '#4ADE80' : '#15803D', fontWeight: '700' }}>
                         Retainer Signed & Sealed
                       </Text>
                     </View>
 
-                    <Text style={styles.confirmedClientName}>Client: {r.citizenName || r.name}</Text>
-                    <Text style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.7)' }}>
+                    <Text style={[styles.confirmedClientName, dynamicStyles.confirmedName]}>Client: {r.citizenName || r.name}</Text>
+                    <Text style={{ fontSize: 11.5, color: isDark ? 'rgba(255,255,255,0.7)' : '#44403C' }}>
                       Consultation Slot: {r.appointmentTime || '10:30 AM'}
                     </Text>
 
                     {/* Bilateral Finger Signatures Display */}
                     <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(34, 197, 94, 0.25)' }}>
-                      <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#4ADE80', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
+                      <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#4ADE80' : '#15803D', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
                         Confirmed Digital Signatures
                       </Text>
                       <View style={{ flexDirection: 'row', gap: 8 }}>
                         {/* Advocate Signature */}
-                        <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: 'rgba(255, 167, 38, 0.35)' }}>
-                          <Text style={{ fontSize: 9, fontWeight: '700', color: '#FFA726', marginBottom: 2 }}>
+                        <View style={{ flex: 1, backgroundColor: isDark ? 'rgba(0, 0, 0, 0.45)' : '#FBF7F0', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: isDark ? 'rgba(255, 167, 38, 0.35)' : 'rgba(234, 88, 12, 0.25)' }}>
+                          <Text style={{ fontSize: 9, fontWeight: '700', color: isDark ? '#FFA726' : '#C2410C', marginBottom: 2 }}>
                             Counsel Signature
                           </Text>
                           {Array.isArray(r.lawyerSignatureSvg) && r.lawyerSignatureSvg.length > 0 ? (
@@ -414,7 +451,7 @@ export default function CaseRequests() {
                                   <Path
                                     key={`lawyer-sig-${idx}`}
                                     d={p}
-                                    stroke="#FFA726"
+                                    stroke={isDark ? '#FFA726' : '#C2410C'}
                                     strokeWidth={2}
                                     fill="none"
                                     strokeLinecap="round"
@@ -424,15 +461,15 @@ export default function CaseRequests() {
                               </Svg>
                             </View>
                           ) : (
-                            <Text style={{ fontSize: 11, fontStyle: 'italic', color: '#FFA726', marginVertical: 4 }}>
+                            <Text style={{ fontSize: 11, fontStyle: 'italic', color: isDark ? '#FFA726' : '#C2410C', marginVertical: 4 }}>
                               {r.lawyerSignature || lawyerProfile.name || 'Advocate Signed'}
                             </Text>
                           )}
                         </View>
 
                         {/* Citizen Signature */}
-                        <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: 'rgba(74, 222, 128, 0.35)' }}>
-                          <Text style={{ fontSize: 9, fontWeight: '700', color: '#4ADE80', marginBottom: 2 }}>
+                        <View style={{ flex: 1, backgroundColor: isDark ? 'rgba(0, 0, 0, 0.45)' : '#F0FDF4', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: isDark ? 'rgba(74, 222, 128, 0.35)' : 'rgba(22, 163, 74, 0.25)' }}>
+                          <Text style={{ fontSize: 9, fontWeight: '700', color: isDark ? '#4ADE80' : '#15803D', marginBottom: 2 }}>
                             Citizen Signature
                           </Text>
                           {Array.isArray(r.citizenSignatureSvg) && r.citizenSignatureSvg.length > 0 ? (
@@ -442,7 +479,7 @@ export default function CaseRequests() {
                                   <Path
                                     key={`citizen-sig-${idx}`}
                                     d={p}
-                                    stroke="#4ADE80"
+                                    stroke={isDark ? '#4ADE80' : '#15803D'}
                                     strokeWidth={2}
                                     fill="none"
                                     strokeLinecap="round"
@@ -452,7 +489,7 @@ export default function CaseRequests() {
                               </Svg>
                             </View>
                           ) : (
-                            <Text style={{ fontSize: 11, fontStyle: 'italic', color: '#4ADE80', marginVertical: 4 }}>
+                            <Text style={{ fontSize: 11, fontStyle: 'italic', color: isDark ? '#4ADE80' : '#15803D', marginVertical: 4 }}>
                               {r.citizenSignature || r.citizenName || 'Citizen Signed'}
                             </Text>
                           )}
@@ -460,12 +497,12 @@ export default function CaseRequests() {
                       </View>
                     </View>
 
-                    <View style={styles.confirmedClientPhoneRow}>
+                    <View style={[styles.confirmedClientPhoneRow, dynamicStyles.phoneRow]}>
                       <View>
-                        <Text style={{ fontSize: 9.5, color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase' }}>
+                        <Text style={{ fontSize: 9.5, color: isDark ? 'rgba(255,255,255,0.6)' : '#665544', textTransform: 'uppercase' }}>
                           Direct Phone Line
                         </Text>
-                        <Text style={styles.confirmedPhoneText}>
+                        <Text style={[styles.confirmedPhoneText, dynamicStyles.phoneText]}>
                           {r.contact || r.citizenPhone || '+92 300 0000000'}
                         </Text>
                       </View>
@@ -488,16 +525,16 @@ export default function CaseRequests() {
                         <ActivityIndicator size="small" color="#0A0502" />
                       ) : (
                         <Text style={styles.downloadCertBtnText}>
-                          Download Legal Certificate (PDF)
+                          Download Legal Agreement (PDF)
                         </Text>
                       )}
                     </TouchableOpacity>
                   </View>
                 ) : isAgreementSent ? (
                   /* ── STATE 2: AGREEMENT SENT BANNER ── */
-                  <View style={styles.agreementSentBanner}>
-                    <Text style={styles.agreementSentTitle}>Digital Agreement Sent to Client</Text>
-                    <Text style={styles.agreementSentText}>
+                  <View style={[styles.agreementSentBanner, dynamicStyles.agreementSentBanner]}>
+                    <Text style={[styles.agreementSentTitle, dynamicStyles.agreementSentTitle]}>Digital Agreement Sent to Client</Text>
+                    <Text style={[styles.agreementSentText, dynamicStyles.agreementSentText]}>
                       You have proposed {r.timeSlots && r.timeSlots.length > 0 ? r.timeSlots.join(', ') : 'consultation slots'}. Awaiting client digital signature to confirm booking and unlock direct phone line.
                     </Text>
                   </View>

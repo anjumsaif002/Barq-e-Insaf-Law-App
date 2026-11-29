@@ -261,6 +261,38 @@ class NgoServiceImpl extends NgoService {
 
     const ngoEntity = new Ngo(ngoRow);
 
+    // Check 2FA requirement (defaults to true if enabled)
+    const check2FA = await db.query(
+      'SELECT two_factor_enabled FROM users WHERE LOWER(email) = $1',
+      [ngoEntity.email.toLowerCase()]
+    );
+    const twoFactorEnabled = check2FA.rows.length === 0 || check2FA.rows[0].two_factor_enabled !== false;
+
+    if (twoFactorEnabled) {
+      const otpService = require('./otpService');
+      await otpService.generateAndSendOtp({ email: ngoEntity.email, purpose: 'login_2fa' });
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      const tempToken = jwt.sign(
+        {
+          id: ngoEntity.id,
+          userId: ngoRow.user_id,
+          email: ngoEntity.email,
+          role: 'ngo',
+          isTemp2FA: true,
+        },
+        secret,
+        { expiresIn: '10m' }
+      );
+
+      return {
+        requires2FA: true,
+        tempToken,
+        email: ngoEntity.email,
+        role: 'ngo',
+        message: 'A 2FA verification code has been sent to your email.',
+      };
+    }
+
     const token = jwt.sign(
       {
         id: ngoEntity.id,

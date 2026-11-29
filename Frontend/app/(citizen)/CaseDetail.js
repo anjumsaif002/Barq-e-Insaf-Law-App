@@ -99,6 +99,35 @@ export default function CaseDetail() {
     ? lawyers.find((l) => String(l.id) === String(activeConsultation.lawyerId))
     : (caseData?.lawyerId ? lawyers.find((l) => String(l.id) === String(caseData.lawyerId)) : null);
 
+  const displayLawyer = assignedLawyer || (caseData?.lawyer ? {
+    id: caseData.lawyer.id,
+    name: caseData.lawyer.name,
+    spec: caseData.lawyer.specialty || caseData.lawyer.spec || 'Advocate High Court',
+    sbc: caseData.lawyer.sbc || caseData.lawyer.sbc_number || 'SBC Verified',
+    phone: caseData.lawyer.phone || '+92 300 1234567',
+    district: caseData.lawyer.district || 'Karachi',
+    address: caseData.lawyer.office_address || caseData.lawyer.address || 'Sindh High Court Bar Chambers',
+  } : (activeConsultation?.lawyerName ? {
+    id: activeConsultation.lawyerId,
+    name: activeConsultation.lawyerName,
+    spec: activeConsultation.specialty || 'Advocate High Court',
+    sbc: activeConsultation.lawyerSbc || 'SBC Verified',
+    phone: activeConsultation.lawyerPhone || '+92 300 1234567',
+    district: activeConsultation.district || caseData?.district || 'Karachi',
+    address: activeConsultation.lawyerAddress || 'Sindh High Court Bar Chambers',
+  } : null));
+
+  const caseStatusDisplay = (() => {
+    if (activeConsultation) {
+      if (activeConsultation.status === 'booked') return 'Active';
+      if (activeConsultation.status === 'agreement_sent') return 'Pending Agreement';
+      if (activeConsultation.status === 'pending') return 'Pending Consultation';
+      if (activeConsultation.status === 'declined') return 'Request Declined';
+    }
+    if (caseData?.status && caseData.status.toLowerCase() === 'active') return 'Active';
+    return caseData?.status || 'Pending';
+  })();
+
   // Digital Agreement Modal states
   const [showAgreementModal, setShowAgreementModal] = useState(false);
   const [selectedTimeSlot, setSelectedTimeSlot] = useState('');
@@ -443,8 +472,8 @@ export default function CaseDetail() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor="#080402" />
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bg }]}>
+      <StatusBar barStyle={theme.statusBarStyle} translucent backgroundColor={theme.statusBarBg} />
 
       <AppHeader
         title={t('case.detailTitle', 'Case Details')}
@@ -459,39 +488,40 @@ export default function CaseDetail() {
         showsVerticalScrollIndicator={false}
       >
         {/* CASE HEADER / TITLE & STATUS */}
-        <View style={styles.caseHeader}>
+        <View style={[styles.caseHeader, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow }]}>
           {editMode ? (
             <View style={styles.editForm}>
-              <Text style={styles.editLabel}>Case Title *</Text>
+              <Text style={[styles.editLabel, !isDarkMode && { color: theme.sectionHeader }]}>Case Title *</Text>
               <TextInput
-                style={styles.editInput}
+                style={[styles.editInput, !isDarkMode && { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }]}
                 value={editedTitle}
                 onChangeText={setEditedTitle}
                 placeholder="Enter case title"
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                placeholderTextColor={theme.textMuted}
               />
 
-              <Text style={[styles.editLabel, { marginTop: 10 }]}>Dispute Category</Text>
+              <Text style={[styles.editLabel, { marginTop: 10 }, !isDarkMode && { color: theme.sectionHeader }]}>Dispute Category</Text>
               <TextInput
-                style={styles.editInput}
+                style={[styles.editInput, !isDarkMode && { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }]}
                 value={editedType}
                 onChangeText={setEditedType}
                 placeholder="e.g. Property & Land / Family Law"
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                placeholderTextColor={theme.textMuted}
               />
 
-              <Text style={[styles.editLabel, { marginTop: 10 }]}>Sindh City / District</Text>
+              <Text style={[styles.editLabel, { marginTop: 10 }, !isDarkMode && { color: theme.sectionHeader }]}>Sindh City / District</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 6 }}>
                 {SINDH_CITIES_LIST.map((city) => (
                   <TouchableOpacity
                     key={city}
                     style={[
                       styles.timeSlotChip,
+                      !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder },
                       editedDistrict === city && styles.timeSlotChipActive,
                     ]}
                     onPress={() => setEditedDistrict(city)}
                   >
-                    <Text style={[styles.timeSlotChipText, editedDistrict === city && styles.timeSlotChipTextActive]}>
+                    <Text style={[styles.timeSlotChipText, !isDarkMode && { color: theme.textSecondary }, editedDistrict === city && styles.timeSlotChipTextActive]}>
                       {city}
                     </Text>
                   </TouchableOpacity>
@@ -499,16 +529,27 @@ export default function CaseDetail() {
               </ScrollView>
             </View>
           ) : (
-            <Text style={styles.caseTitle}>{caseData.title}</Text>
+            <Text style={[styles.caseTitle, !isDarkMode && { color: theme.textPrimary }]}>{caseData.title}</Text>
           )}
 
           <View style={styles.caseStatusRow}>
-            <View style={[styles.statusBadge, caseData.status === 'Active' ? styles.statusActive : styles.statusPending]}>
-              <Text style={caseData.status === 'Active' ? styles.statusTextActive : styles.statusTextPending}>
-                {caseData.status || 'Pending'}
+            <View style={[
+              styles.statusBadge,
+              caseStatusDisplay === 'Active' ? styles.statusActive : styles.statusPending,
+              caseStatusDisplay === 'Pending Agreement' && { backgroundColor: 'rgba(245, 158, 11, 0.2)', borderColor: '#F59E0B' },
+              caseStatusDisplay === 'Pending Consultation' && { backgroundColor: 'rgba(234, 179, 8, 0.2)', borderColor: '#EAB308' },
+              caseStatusDisplay === 'Request Declined' && { backgroundColor: 'rgba(239, 68, 68, 0.2)', borderColor: '#EF4444' },
+            ]}>
+              <Text style={[
+                caseStatusDisplay === 'Active' ? styles.statusTextActive : styles.statusTextPending,
+                caseStatusDisplay === 'Pending Agreement' && { color: '#FBBF24' },
+                caseStatusDisplay === 'Pending Consultation' && { color: '#FACC15' },
+                caseStatusDisplay === 'Request Declined' && { color: '#F87171' },
+              ]}>
+                {caseStatusDisplay}
               </Text>
             </View>
-            <Text style={styles.caseType}>{translateCategory(caseData.type || 'Legal Case')} Law</Text>
+            <Text style={[styles.caseType, !isDarkMode && { color: theme.textSecondary }]}>{translateCategory(caseData.type || 'Legal Case')} Law</Text>
 
             {caseData.mediaRequested && (
               <View style={caseData.mediaStatus === 'under_investigation' ? styles.mediaBadgeInvestigating : styles.mediaBadgePending}>
@@ -533,7 +574,7 @@ export default function CaseDetail() {
         {/* ── LEGAL CONSULTATION & DIGITAL AGREEMENT BANNER / CARD ── */}
         {activeConsultation?.status === 'booked' ? (
           // STATE 1: OFFICIALLY BOOKED & CONFIRMED ADVOCATE REPRESENTATION CARD
-          <View style={styles.confirmedAdvocateCard}>
+          <View style={[styles.confirmedAdvocateCard, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, shadowColor: theme.cardShadow }]}>
             <View style={styles.confirmedBadgeRow}>
               <View style={styles.verifiedShield}>
                 <Text style={styles.verifiedShieldText}>Official Legal Representation</Text>
@@ -541,29 +582,29 @@ export default function CaseDetail() {
               <Text style={{ color: '#4ADE80', fontSize: 11, fontWeight: '700' }}>Confirmed & Sealed</Text>
             </View>
 
-            <Text style={styles.confirmedAdvocateName}>
-              {assignedLawyer ? translateLawyerName(assignedLawyer.name) : 'Verified Advocate (SBC)'}
+            <Text style={[styles.confirmedAdvocateName, !isDarkMode && { color: theme.textPrimary }]}>
+              {displayLawyer ? translateLawyerName(displayLawyer.name) : 'Verified Advocate (SBC)'}
             </Text>
-            <Text style={styles.confirmedAdvocateSpec}>
-              {assignedLawyer?.spec || 'High Court Advocate'} · {assignedLawyer?.sbc || 'SBC Enrolled'}
+            <Text style={[styles.confirmedAdvocateSpec, !isDarkMode && { color: theme.textSecondary }]}>
+              {displayLawyer?.spec || 'High Court Advocate'} · {displayLawyer?.sbc || 'SBC Enrolled'}
             </Text>
 
-            <View style={styles.confirmedSlotBox}>
-              <Text style={styles.confirmedSlotLabel}>Confirmed Consultation Window</Text>
-              <Text style={styles.confirmedSlotValue}>
+            <View style={[styles.confirmedSlotBox, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
+              <Text style={[styles.confirmedSlotLabel, !isDarkMode && { color: theme.textMuted }]}>Confirmed Consultation Window</Text>
+              <Text style={[styles.confirmedSlotValue, !isDarkMode && { color: theme.textPrimary }]}>
                 {activeConsultation.appointmentTime || activeConsultation.appointmentDate || 'Tomorrow 10:30 AM'}
               </Text>
             </View>
 
             {/* Bilateral Digital Finger Signatures Display */}
             <View style={{ marginVertical: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(34, 197, 94, 0.25)' }}>
-              <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#4ADE80', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDarkMode ? '#4ADE80' : '#15803D', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
                 Confirmed Digital Signatures
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {/* Lawyer Signature Box */}
-                <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: 'rgba(255, 167, 38, 0.35)' }}>
-                  <Text style={{ fontSize: 9, fontWeight: '700', color: '#FFA726', marginBottom: 2 }}>
+                <View style={{ flex: 1, backgroundColor: isDarkMode ? 'rgba(0, 0, 0, 0.45)' : '#FBF7F0', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: isDarkMode ? 'rgba(255, 167, 38, 0.35)' : 'rgba(234, 88, 12, 0.25)' }}>
+                  <Text style={{ fontSize: 9, fontWeight: '700', color: isDarkMode ? '#FFA726' : '#C2410C', marginBottom: 2 }}>
                     Advocate Signature
                   </Text>
                   {Array.isArray(activeConsultation.lawyerSignatureSvg) && activeConsultation.lawyerSignatureSvg.length > 0 ? (
@@ -573,7 +614,7 @@ export default function CaseDetail() {
                           <Path
                             key={`citizen-view-lawyer-sig-${idx}`}
                             d={p}
-                            stroke="#FFA726"
+                            stroke={isDarkMode ? '#FFA726' : '#C2410C'}
                             strokeWidth={2}
                             fill="none"
                             strokeLinecap="round"
@@ -583,18 +624,18 @@ export default function CaseDetail() {
                       </Svg>
                     </View>
                   ) : (
-                    <Text style={{ fontSize: 11, fontStyle: 'italic', color: '#FFA726', marginVertical: 4 }}>
+                    <Text style={{ fontSize: 11, fontStyle: 'italic', color: isDarkMode ? '#FFA726' : '#C2410C', marginVertical: 4 }}>
                       {activeConsultation.lawyerSignature || assignedLawyer?.name || 'Advocate Signed'}
                     </Text>
                   )}
-                  <Text style={{ fontSize: 8.5, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
+                  <Text style={{ fontSize: 8.5, color: isDarkMode ? 'rgba(255,255,255,0.5)' : theme.textMuted, marginTop: 2 }}>
                     {assignedLawyer ? translateLawyerName(assignedLawyer.name) : 'Verified Counsel'}
                   </Text>
                 </View>
 
                 {/* Citizen Signature Box */}
-                <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: 'rgba(74, 222, 128, 0.35)' }}>
-                  <Text style={{ fontSize: 9, fontWeight: '700', color: '#4ADE80', marginBottom: 2 }}>
+                <View style={{ flex: 1, backgroundColor: isDarkMode ? 'rgba(0, 0, 0, 0.45)' : '#F0FDF4', borderRadius: 8, padding: 6, borderWidth: 1, borderColor: isDarkMode ? 'rgba(74, 222, 128, 0.35)' : 'rgba(22, 163, 74, 0.25)' }}>
+                  <Text style={{ fontSize: 9, fontWeight: '700', color: isDarkMode ? '#4ADE80' : '#15803D', marginBottom: 2 }}>
                     Citizen Signature
                   </Text>
                   {Array.isArray(activeConsultation.citizenSignatureSvg) && activeConsultation.citizenSignatureSvg.length > 0 ? (
@@ -604,7 +645,7 @@ export default function CaseDetail() {
                           <Path
                             key={`citizen-view-own-sig-${idx}`}
                             d={p}
-                            stroke="#4ADE80"
+                            stroke={isDarkMode ? '#4ADE80' : '#15803D'}
                             strokeWidth={2}
                             fill="none"
                             strokeLinecap="round"
@@ -614,52 +655,52 @@ export default function CaseDetail() {
                       </Svg>
                     </View>
                   ) : (
-                    <Text style={{ fontSize: 11, fontStyle: 'italic', color: '#4ADE80', marginVertical: 4 }}>
+                    <Text style={{ fontSize: 11, fontStyle: 'italic', color: isDarkMode ? '#4ADE80' : '#15803D', marginVertical: 4 }}>
                       {activeConsultation.citizenSignature || userData.name || 'Citizen Signed'}
                     </Text>
                   )}
-                  <Text style={{ fontSize: 8.5, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
+                  <Text style={{ fontSize: 8.5, color: isDarkMode ? 'rgba(255,255,255,0.5)' : theme.textMuted, marginTop: 2 }}>
                     {userData.name || 'Citizen Client'}
                   </Text>
                 </View>
               </View>
             </View>
 
-            <View style={styles.confirmedPhoneRow}>
+            <View style={[styles.confirmedPhoneRow, !isDarkMode && { borderTopColor: theme.divider }]}>
               <View>
-                <Text style={{ fontSize: 10, color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase' }}>Direct Advocate Line</Text>
-                <Text style={styles.confirmedPhoneText}>
-                  {assignedLawyer?.phone || activeConsultation.lawyerPhone || '+92 300 1234567'}
+                <Text style={{ fontSize: 10, color: isDarkMode ? 'rgba(255,255,255,0.6)' : theme.textMuted, textTransform: 'uppercase' }}>Direct Advocate Line</Text>
+                <Text style={[styles.confirmedPhoneText, !isDarkMode && { color: theme.textPrimary }]}>
+                  {displayLawyer?.phone || activeConsultation.lawyerPhone || '+92 300 1234567'}
                 </Text>
               </View>
               <TouchableOpacity
                 style={styles.callBtnSmall}
-                onPress={() => handleCallLawyer(assignedLawyer?.phone || activeConsultation.lawyerPhone || '+923001234567')}
+                onPress={() => handleCallLawyer(displayLawyer?.phone || activeConsultation.lawyerPhone || '+923001234567')}
               >
                 <Text style={styles.callBtnSmallText}>Call Advocate</Text>
               </TouchableOpacity>
             </View>
 
             <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>
-                Chamber: {assignedLawyer?.district || caseData.district || 'Karachi'} Bar Association Chambers
+              <Text style={{ fontSize: 11, color: isDarkMode ? 'rgba(255,255,255,0.7)' : theme.textSecondary }}>
+                Chamber: {displayLawyer?.address || (displayLawyer?.district ? displayLawyer.district + ' Bar Association Chambers' : 'Karachi Bar Association Chambers')}
               </Text>
             </View>
 
             {/* EVIDENCE VAULT ACCESS PERMISSION CONTROL */}
-            <View style={styles.vaultAccessControlBox}>
+            <View style={[styles.vaultAccessControlBox, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
               <View style={styles.vaultAccessControlHeader}>
                 <View style={styles.vaultAccessControlIcon}>
                   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Rect x={3} y={11} width={18} height={11} rx={2} stroke={isVaultAccessGranted ? "#4ADE80" : "#FFA726"} strokeWidth={2} />
-                    <Path d={isVaultAccessGranted ? "M7 11V7a5 5 0 0110 0v4" : "M7 11V7a5 5 0 019.9-1"} stroke={isVaultAccessGranted ? "#4ADE80" : "#FFA726"} strokeWidth={2} strokeLinecap="round" />
+                    <Rect x={3} y={11} width={18} height={11} rx={2} stroke={isVaultAccessGranted ? "#4ADE80" : (isDarkMode ? "#FFA726" : theme.accent)} strokeWidth={2} />
+                    <Path d={isVaultAccessGranted ? "M7 11V7a5 5 0 0110 0v4" : "M7 11V7a5 5 0 019.9-1"} stroke={isVaultAccessGranted ? "#4ADE80" : (isDarkMode ? "#FFA726" : theme.accent)} strokeWidth={2} strokeLinecap="round" />
                   </Svg>
                 </View>
                 <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={styles.vaultAccessControlTitle}>
+                  <Text style={[styles.vaultAccessControlTitle, !isDarkMode && { color: theme.textPrimary }]}>
                     Allow Advocate Evidence Vault Access
                   </Text>
-                  <Text style={styles.vaultAccessControlSub}>
+                  <Text style={[styles.vaultAccessControlSub, !isDarkMode && { color: theme.textMuted }]}>
                     {isVaultAccessGranted
                       ? 'Authorized: Advocate can inspect your evidence files'
                       : 'Encrypted & Private: Advocate cannot view your files'}
@@ -668,11 +709,11 @@ export default function CaseDetail() {
                 <Switch
                   value={isVaultAccessGranted}
                   onValueChange={handleToggleVaultAccess}
-                  trackColor={{ false: 'rgba(255,255,255,0.2)', true: 'rgba(34,197,94,0.45)' }}
+                  trackColor={{ false: isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)', true: 'rgba(34,197,94,0.45)' }}
                   thumbColor={isVaultAccessGranted ? '#4ADE80' : '#FF9500'}
                 />
               </View>
-              <Text style={styles.vaultAccessExplain}>
+              <Text style={[styles.vaultAccessExplain, !isDarkMode && { color: theme.textSecondary }]}>
                 {isVaultAccessGranted
                   ? 'Your advocate is authorized to decrypt and examine the attached evidence files.'
                   : 'Files remain encrypted in your private vault. Toggle ON to allow your advocate to view evidence.'}
@@ -690,18 +731,18 @@ export default function CaseDetail() {
                 <ActivityIndicator size="small" color="#0A0502" />
               ) : (
                 <Text style={styles.downloadCertBtnText}>
-                  Download Legal Certificate (PDF)
+                  Download Legal Agreement (PDF)
                 </Text>
               )}
             </TouchableOpacity>
           </View>
         ) : activeConsultation?.status === 'agreement_sent' ? (
           // STATE 2: LAWYER SIGNED & SENT AGREEMENT TO CITIZEN -> CITIZEN MUST REVIEW & SIGN
-          <View style={styles.agreementNoticeBanner}>
-            <Text style={styles.agreementNoticeTitle}>
+          <View style={[styles.agreementNoticeBanner, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.accent }]}>
+            <Text style={[styles.agreementNoticeTitle, !isDarkMode && { color: theme.textPrimary }]}>
               Advocate Has Accepted & Sent Digital Agreement
             </Text>
-            <Text style={styles.agreementNoticeText}>
+            <Text style={[styles.agreementNoticeText, !isDarkMode && { color: theme.textSecondary }]}>
               {assignedLawyer ? translateLawyerName(assignedLawyer.name) : 'Your selected Advocate'} has reviewed your case dossier, signed the representation retainer, and offered consultation time slots.
             </Text>
             <TouchableOpacity
@@ -714,21 +755,21 @@ export default function CaseDetail() {
           </View>
         ) : activeConsultation?.status === 'pending' ? (
           // STATE 3: CONSULTATION REQUEST PENDING REVIEW BY LAWYER
-          <View style={[styles.consultBanner, { borderColor: 'rgba(255, 149, 0, 0.40)' }]}>
+          <View style={[styles.consultBanner, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: '#FFA726' }}>Consultation Dossier Under Review</Text>
+              <Text style={{ fontSize: 14, fontWeight: '800', color: isDarkMode ? '#FFA726' : theme.sectionHeader }}>Consultation Dossier Under Review</Text>
             </View>
-            <Text style={{ fontSize: 12, color: 'rgba(255,235,215,0.85)', lineHeight: 17 }}>
+            <Text style={{ fontSize: 12, color: isDarkMode ? 'rgba(255,235,215,0.85)' : theme.textSecondary, lineHeight: 17 }}>
               Your case summary and grievance have been sent to {assignedLawyer ? translateLawyerName(assignedLawyer.name) : 'the advocate'}. Waiting for counsel to propose consultation timings. Your evidence files remain encrypted and private in your vault.
             </Text>
           </View>
         ) : (
           // STATE 4: NO CONSULTATION REQUESTED YET -> "REQUEST LEGAL CONSULTATION" BUTTON
-          <View style={styles.consultBanner}>
-            <Text style={{ fontSize: 14.5, fontWeight: '900', color: '#FFFFFF', marginBottom: 4 }}>
+          <View style={[styles.consultBanner, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
+            <Text style={{ fontSize: 14.5, fontWeight: '900', color: isDarkMode ? '#FFFFFF' : theme.textPrimary, marginBottom: 4 }}>
               Request Legal Consultation
             </Text>
-            <Text style={{ fontSize: 12, color: 'rgba(255, 235, 215, 0.85)', lineHeight: 17, marginBottom: 12 }}>
+            <Text style={{ fontSize: 12, color: isDarkMode ? 'rgba(255, 235, 215, 0.85)' : theme.textSecondary, lineHeight: 17, marginBottom: 12 }}>
               Send this case summary to an accredited Sindh Bar Council advocate for legal representation. Your evidence files remain encrypted in your private vault.
             </Text>
             <TouchableOpacity
@@ -742,30 +783,30 @@ export default function CaseDetail() {
         )}
 
         {/* ── CASE SUMMARY PROFILE ── */}
-        <View style={styles.descriptionSection}>
-          <Text style={styles.sectionTitle}>Case Summary</Text>
+        <View style={[styles.descriptionSection, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
+          <Text style={[styles.sectionTitle, !isDarkMode && { color: theme.sectionHeader }]}>Case Summary</Text>
           {editMode ? (
             <View style={styles.editForm}>
-              <Text style={styles.editLabel}>Summary Description *</Text>
+              <Text style={[styles.editLabel, !isDarkMode && { color: theme.sectionHeader }]}>Summary Description *</Text>
               <TextInput
-                style={[styles.editInput, styles.editTextArea]}
+                style={[styles.editInput, styles.editTextArea, !isDarkMode && { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.textPrimary }]}
                 multiline
                 numberOfLines={4}
                 value={editedDesc}
                 onChangeText={setEditedDesc}
                 placeholder="Describe case facts, dispute history, and relief sought..."
-                placeholderTextColor="rgba(255,255,255,0.3)"
+                placeholderTextColor={theme.textMuted}
               />
             </View>
           ) : (
-            <Text style={styles.descriptionText}>{caseData.description}</Text>
+            <Text style={[styles.descriptionText, !isDarkMode && { color: theme.textPrimary }]}>{caseData.description}</Text>
           )}
         </View>
 
         {/* ── PROMINENT ATTACHED EVIDENCE & DOCUMENTS ── */}
-        <View style={styles.evidenceSection}>
+        <View style={[styles.evidenceSection, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
           <View style={styles.evidenceSectionHeader}>
-            <Text style={styles.sectionTitle}>
+            <Text style={[styles.sectionTitle, !isDarkMode && { color: theme.sectionHeader }]}>
               Attached Evidence ({evidenceList.length} {evidenceList.length === 1 ? 'file' : 'files'})
             </Text>
             <TouchableOpacity
@@ -791,7 +832,7 @@ export default function CaseDetail() {
                 const fileUri = ev.uri || ev.fileUri;
 
                 return (
-                  <View key={ev.id || index} style={styles.evidenceCard}>
+                  <View key={ev.id || index} style={[styles.evidenceCard, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
                     {editMode && (
                       <TouchableOpacity
                         style={styles.deleteEvidenceBtn}
@@ -829,15 +870,15 @@ export default function CaseDetail() {
                         <View style={styles.pdfBadgeIcon}>
                           <Text style={styles.pdfBadgeText}>PDF</Text>
                         </View>
-                        <Text style={{ fontSize: 10, color: 'rgba(255,255,255,0.7)' }}>Tap to Open</Text>
+                        <Text style={{ fontSize: 10, color: isDarkMode ? 'rgba(255,255,255,0.7)' : theme.textSecondary }}>Tap to Open</Text>
                       </TouchableOpacity>
                     )}
 
                     <View style={styles.evidenceCardBody}>
-                      <Text style={styles.evidenceCardTitle} numberOfLines={1}>
+                      <Text style={[styles.evidenceCardTitle, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={1}>
                         {ev.title || ev.name || 'Evidence Item'}
                       </Text>
-                      <Text style={styles.evidenceCardMeta}>
+                      <Text style={[styles.evidenceCardMeta, !isDarkMode && { color: theme.textMuted }]}>
                         {ev.fileType || ev.type || 'Document'} · {ev.fileSize || ev.size || '1.0 MB'}
                       </Text>
                     </View>
@@ -846,8 +887,8 @@ export default function CaseDetail() {
               })}
             </View>
           ) : (
-            <View style={styles.noEvidenceBox}>
-              <Text style={styles.noEvidenceText}>
+            <View style={[styles.noEvidenceBox, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
+              <Text style={[styles.noEvidenceText, !isDarkMode && { color: theme.textMuted }]}>
                 No evidence attached yet. Tap "+ Photo" or "+ PDF / Doc" above to attach documents or photos directly from your phone.
               </Text>
             </View>
@@ -855,19 +896,19 @@ export default function CaseDetail() {
         </View>
 
         {/* ── METADATA INFO ── */}
-        <View style={styles.infoSection}>
-          <Text style={styles.sectionTitle}>Filing Details</Text>
+        <View style={[styles.infoSection, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
+          <Text style={[styles.sectionTitle, !isDarkMode && { color: theme.sectionHeader }]}>Filing Details</Text>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Filing Date</Text>
-            <Text style={styles.infoValue}>{caseData.filingDate || 'November 20, 2026'}</Text>
+            <Text style={[styles.infoLabel, !isDarkMode && { color: theme.textMuted }]}>Filing Date</Text>
+            <Text style={[styles.infoValue, !isDarkMode && { color: theme.textPrimary }]}>{caseData.filingDate || 'November 20, 2026'}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Jurisdiction</Text>
-            <Text style={styles.infoValue}>{translateDistrict(caseData.district || 'Sindh')}</Text>
+            <Text style={[styles.infoLabel, !isDarkMode && { color: theme.textMuted }]}>Jurisdiction</Text>
+            <Text style={[styles.infoValue, !isDarkMode && { color: theme.textPrimary }]}>{translateDistrict(caseData.district || 'Sindh')}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Court</Text>
-            <Text style={styles.infoValue}>{caseData.court || 'District Court'}</Text>
+            <Text style={[styles.infoLabel, !isDarkMode && { color: theme.textMuted }]}>Court</Text>
+            <Text style={[styles.infoValue, !isDarkMode && { color: theme.textPrimary }]}>{caseData.court || 'District Court'}</Text>
           </View>
         </View>
 
@@ -990,7 +1031,12 @@ export default function CaseDetail() {
             </Text>
 
             <ScrollView style={{ maxHeight: 220, marginBottom: 14 }}>
-              {lawyers.map((l) => (
+              {lawyers.filter((l) => {
+                if (activeConsultation?.status === 'declined' && String(l.id) === String(activeConsultation.lawyerId)) {
+                  return false;
+                }
+                return true;
+              }).map((l) => (
                 <TouchableOpacity
                   key={l.id}
                   style={[
