@@ -6,6 +6,65 @@
  * ══════════════════════════════════════════════════════════════════════
  */
 
+const Module = require('module');
+const path = require('path');
+const fs = require('fs');
+
+// Ensure standard fonts resolve reliably on both local and Vercel serverless environments
+const localFontsDir = path.resolve(__dirname, '../fonts/standard-fonts');
+
+// Pre-load standard font definitions so bundlers like @vercel/nft trace and include them
+try {
+  require('../fonts/standard-fonts/Helvetica.cjs');
+  require('../fonts/standard-fonts/HelveticaBold.cjs');
+  require('../fonts/standard-fonts/HelveticaOblique.cjs');
+  require('../fonts/standard-fonts/HelveticaBoldOblique.cjs');
+  require('../fonts/standard-fonts/Courier.cjs');
+  require('../fonts/standard-fonts/CourierBold.cjs');
+  require('../fonts/standard-fonts/TimesRoman.cjs');
+  require('../fonts/standard-fonts/TimesBold.cjs');
+} catch (_) {}
+
+// Hook Module._resolveFilename so PDFKit's subpath import '#standard-fonts/*' resolves to bundled files
+const origResolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, parent, isMain, options) {
+  if (typeof request === 'string') {
+    if (request.startsWith('#standard-fonts/')) {
+      const fontName = request.replace('#standard-fonts/', '');
+      const localTarget = path.join(localFontsDir, fontName + '.cjs');
+      if (fs.existsSync(localTarget)) {
+        return localTarget;
+      }
+    } else if (request.includes('standard-fonts') && (request.endsWith('.cjs') || request.endsWith('.mjs'))) {
+      const baseName = path.basename(request);
+      const localTarget = path.join(localFontsDir, baseName);
+      if (fs.existsSync(localTarget)) {
+        return localTarget;
+      }
+    }
+  }
+
+  try {
+    return origResolveFilename.call(this, request, parent, isMain, options);
+  } catch (err) {
+    if (err && err.code === 'MODULE_NOT_FOUND' && typeof request === 'string') {
+      const baseName = path.basename(request);
+      const targetWithExt = baseName.endsWith('.cjs') ? baseName : baseName + '.cjs';
+      const fallbackPath = path.join(localFontsDir, targetWithExt);
+      if (fs.existsSync(fallbackPath)) {
+        return fallbackPath;
+      }
+      if (request.includes('standardGlyphNames')) {
+        const chunkPath = path.join(localFontsDir, 'chunks', baseName);
+        if (fs.existsSync(chunkPath)) {
+          return chunkPath;
+        }
+      }
+    }
+    throw err;
+  }
+};
+
 const PDFDocument = require('pdfkit');
 
 class PdfReportBuilder {
