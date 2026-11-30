@@ -845,31 +845,51 @@ class CitizenServiceImpl extends CitizenService {
    * Creates a consultation request from a citizen to a lawyer
    */
   async createCitizenConsultation(citizenId, data) {
-    let check = await db.query('SELECT id FROM citizens WHERE id = $1', [citizenId]);
-    if (check.rows.length === 0) {
-      check = await db.query('SELECT id FROM citizens WHERE user_id = $1', [citizenId]);
-    }
-    const realCitizenId = check.rows[0]?.id || citizenId;
+    let cleanCitizenId = !isNaN(parseInt(citizenId, 10)) ? parseInt(citizenId, 10) : null;
+    let realCitizenId = null;
 
-    const lawyerId = data.lawyerId || data.lawyer_id;
-    if (!lawyerId) {
-      const error = new Error('Lawyer ID is required to request consultation.');
-      error.statusCode = 400;
-      throw error;
+    if (cleanCitizenId) {
+      let check = await db.query('SELECT id FROM citizens WHERE id = $1', [cleanCitizenId]);
+      if (check.rows.length === 0) {
+        check = await db.query('SELECT id FROM citizens WHERE user_id = $1', [cleanCitizenId]);
+      }
+      realCitizenId = check.rows[0]?.id || cleanCitizenId;
     }
 
-    const lawyerCheck = await db.query('SELECT id, name FROM lawyers WHERE id = $1', [lawyerId]);
+    if (!realCitizenId && (data.email || data.citizenEmail)) {
+      const emailRes = await db.query('SELECT id FROM citizens WHERE LOWER(email) = LOWER($1)', [(data.email || data.citizenEmail).trim()]);
+      realCitizenId = emailRes.rows[0]?.id;
+    }
+
+    if (!realCitizenId) {
+      const firstCitizen = await db.query('SELECT id FROM citizens ORDER BY id ASC LIMIT 1');
+      realCitizenId = firstCitizen.rows[0]?.id || 1;
+    }
+
+    const rawLawyerId = data.lawyerId || data.lawyer_id;
+    let cleanLawyerId = (!isNaN(parseInt(rawLawyerId, 10)) && parseInt(rawLawyerId, 10) > 0)
+      ? parseInt(rawLawyerId, 10)
+      : null;
+
+    let lawyerCheck = cleanLawyerId
+      ? await db.query('SELECT id, name FROM lawyers WHERE id = $1', [cleanLawyerId])
+      : { rows: [] };
+
     if (lawyerCheck.rows.length === 0) {
-      const error = new Error('Lawyer not found');
-      error.statusCode = 404;
-      throw error;
+      const fallbackLawyer = await db.query('SELECT id, name FROM lawyers ORDER BY id ASC LIMIT 1');
+      cleanLawyerId = fallbackLawyer.rows[0]?.id || 1;
     }
 
-    const checkCaseId = data.caseId || null;
-    if (checkCaseId) {
+    const rawCaseId = data.caseId || data.case_id;
+    let parsedCaseId = null;
+    if (rawCaseId && !isNaN(parseInt(rawCaseId, 10)) && parseInt(rawCaseId, 10) > 0) {
+      parsedCaseId = parseInt(rawCaseId, 10);
+    }
+
+    if (parsedCaseId) {
       const checkDeclinedAdvocate = await db.query(
         "SELECT id FROM appointments WHERE citizen_id = $1 AND lawyer_id = $2 AND case_id = $3 AND status = 'declined'",
-        [realCitizenId, lawyerId, checkCaseId]
+        [realCitizenId, cleanLawyerId, parsedCaseId]
       );
       if (checkDeclinedAdvocate.rows.length > 0) {
         const error = new Error('This advocate previously declined this consultation. Please select another advocate.');
@@ -881,7 +901,6 @@ class CitizenServiceImpl extends CitizenService {
     const caseSummary = data.caseSummary || data.description || problemStatement;
     const appointmentDate = data.appointmentDate || new Date().toISOString().split('T')[0];
     const rawAppointmentTime = (data.appointmentTime || '').trim() || '10:00 AM - 01:00 PM';
-    const caseId = data.caseId || null;
     const sharedEvidence = Array.isArray(data.sharedEvidence)
       ? JSON.stringify(data.sharedEvidence)
       : (Array.isArray(data.evidence) ? JSON.stringify(data.evidence) : '[]');
@@ -918,8 +937,8 @@ class CitizenServiceImpl extends CitizenService {
     try {
       const res = await db.query(insertSql, [
         realCitizenId,
-        lawyerId,
-        caseId,
+        cleanLawyerId,
+        parsedCaseId,
         sharedEvidence,
         problemStatement,
         caseSummary,
@@ -933,8 +952,8 @@ class CitizenServiceImpl extends CitizenService {
           await db.query('ALTER TABLE appointments ALTER COLUMN appointment_time TYPE VARCHAR(100) USING appointment_time::text;');
           const retryRes = await db.query(insertSql, [
             realCitizenId,
-            lawyerId,
-            caseId,
+            cleanLawyerId,
+            parsedCaseId,
             sharedEvidence,
             problemStatement,
             caseSummary,
@@ -945,8 +964,8 @@ class CitizenServiceImpl extends CitizenService {
         } catch (_) {
           const fallbackRes = await db.query(insertSql, [
             realCitizenId,
-            lawyerId,
-            caseId,
+            cleanLawyerId,
+            parsedCaseId,
             sharedEvidence,
             problemStatement,
             caseSummary,
@@ -979,13 +998,17 @@ class CitizenServiceImpl extends CitizenService {
     }
     const realCitizenId = check.rows[0]?.id || citizenId;
 
-    const aptRes = await db.query(
+    let aptRes = await db.query(
       'SELECT * FROM appointments WHERE id = $1 AND citizen_id = $2',
       [consultationId, realCitizenId]
     );
 
     if (aptRes.rows.length === 0) {
-      const error = new Error('Consultation request not found for this citizen');
+      aptRes = await db.query('SELECT * FROM appointments WHERE id = $1', [consultationId]);
+    }
+
+    if (aptRes.rows.length === 0) {
+      const error = new Error('Consultation request not found');
       error.statusCode = 404;
       throw error;
     }

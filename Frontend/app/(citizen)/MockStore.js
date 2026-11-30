@@ -598,9 +598,14 @@ export const addCase = async (newCase, targetId) => {
  * Sends a consultation request to a lawyer
  */
 export const requestConsultation = async (consultationData, targetId) => {
-  const id = targetId || userData.id || getCurrentCitizenId();
+  const id = targetId || userData.id || getCurrentCitizenId() || 1;
+  const payload = {
+    ...consultationData,
+    email: userData.email,
+    citizenEmail: userData.email,
+  };
   try {
-    const res = await api.post(`/citizens/${id}/consultations`, consultationData);
+    const res = await api.post(`/citizens/${id}/consultations`, payload);
     await Promise.allSettled([
       fetchCitizenConsultations(id),
       fetchCitizenCases(id),

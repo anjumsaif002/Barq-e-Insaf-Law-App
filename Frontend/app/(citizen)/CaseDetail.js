@@ -331,7 +331,8 @@ export default function CaseDetail() {
 
   const handleSubmitConsultationRequest = async () => {
     if (!selectedLawyer) {
-      Alert.alert('Selection Required', 'Please select an advocate for legal consultation.');
+      if (Platform.OS === 'web') alert('Please select an advocate for legal consultation.');
+      else Alert.alert('Selection Required', 'Please select an advocate for legal consultation.');
       return;
     }
     try {
@@ -339,18 +340,25 @@ export default function CaseDetail() {
       await requestConsultation({
         lawyerId: selectedLawyer.id,
         caseId: caseData.id,
-        problemStatement: consultProblem.trim() || caseData.title,
-        caseSummary: caseData.description,
+        problemStatement: consultProblem.trim() || caseData.title || 'General Legal Consultation',
+        caseSummary: caseData.description || 'Consultation request for case.',
         appointmentDate: new Date().toISOString().split('T')[0],
         appointmentTime: '10:00 AM - 01:00 PM',
       });
       setShowLawyerSelectModal(false);
-      Alert.alert(
-        'Consultation Requested',
-        `Your case dossier and evidence have been sent to ${selectedLawyer.name}. The advocate will review the files and send you a digital agreement.`
-      );
+      const successMsg = `Your case dossier and evidence have been sent to ${selectedLawyer.name}. The advocate will review the files and send you a digital agreement.`;
+      if (Platform.OS === 'web') {
+        alert(successMsg);
+      } else {
+        Alert.alert('Consultation Requested', successMsg);
+      }
     } catch (e) {
-      Alert.alert('Error', 'Failed to submit consultation request: ' + e.message);
+      const errMsg = e.response?.data?.message || e.message || 'Failed to submit consultation request.';
+      if (Platform.OS === 'web') {
+        alert('Error: ' + errMsg);
+      } else {
+        Alert.alert('Error', errMsg);
+      }
     } finally {
       setIsSubmittingConsult(false);
     }

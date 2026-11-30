@@ -35,14 +35,24 @@ const getDevHost = () => {
   return '192.168.156.161';
 };
 
-const PROD_API_URL = process.env.EXPO_PUBLIC_API_URL;
+const PROD_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://barq-e-insaf-api.vercel.app/api';
 
 const getBaseUrl = () => {
-  if (PROD_API_URL) {
+  // 1. In web browser on Vercel or any HTTPS domain, ALWAYS use production Vercel backend
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    if (window.location?.hostname?.includes('vercel.app') || window.location?.protocol === 'https:') {
+      return 'https://barq-e-insaf-api.vercel.app/api';
+    }
+  }
+
+  // 2. If an explicit PROD_API_URL was provided at build time (and not localhost/dev)
+  if (PROD_API_URL && !PROD_API_URL.includes('localhost') && !PROD_API_URL.includes('127.0.0.1')) {
     return PROD_API_URL.endsWith('/api') ? PROD_API_URL : `${PROD_API_URL.replace(/\/$/, '')}/api`;
   }
+
+  // 3. Local dev host for Expo Go on Android / iOS / local web
   const host = getDevHost();
-  return `http://${host}:5000/api`;
+  return host ? `http://${host}:5000/api` : 'https://barq-e-insaf-api.vercel.app/api';
 };
 
 const BASE_URL = getBaseUrl();
@@ -57,7 +67,11 @@ const api = axios.create({
 
 // Dynamic interceptor to ensure requests always use current active host and auth token
 api.interceptors.request.use((config) => {
-  if (!PROD_API_URL) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    if (window.location?.hostname?.includes('vercel.app') || window.location?.protocol === 'https:') {
+      config.baseURL = 'https://barq-e-insaf-api.vercel.app/api';
+    }
+  } else if (!PROD_API_URL) {
     const currentHost = getDevHost();
     if (currentHost && config.baseURL && !config.baseURL.includes(currentHost)) {
       config.baseURL = `http://${currentHost}:5000/api`;

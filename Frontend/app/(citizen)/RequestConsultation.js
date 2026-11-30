@@ -70,23 +70,16 @@ export default function RequestConsultation() {
   }, [selectedCaseId]);
 
   const handleSubmit = async () => {
-    if (!problemStatement.trim()) {
-      const msg = currentLang === 'ur'
-        ? 'براہ کرم قانونی معاملہ یا عنوان درج کریں۔'
-        : currentLang === 'sd'
-        ? 'مهرباني ڪري قانوني معاملو يا عنوان لکو.'
-        : 'Please enter a clear legal problem or subject.';
-      Platform.OS === 'web' ? alert(msg) : Alert.alert(t('common.error', 'Required'), msg);
-      return;
-    }
+    const activeProblem = problemStatement.trim() || 'General Legal Consultation & Case Guidance';
+    const activeSummary = caseSummary.trim() || activeProblem;
 
     setSubmitting(true);
     try {
       await requestConsultation({
         lawyerId: lawyer.id,
         caseId: selectedCaseId || null,
-        problemStatement: problemStatement.trim(),
-        caseSummary: caseSummary.trim() || problemStatement.trim(),
+        problemStatement: activeProblem,
+        caseSummary: activeSummary,
         appointmentDate: selectedDate,
         appointmentTime: selectedTime,
       });

@@ -3,6 +3,10 @@
   "outputDirectory": "dist",
   "routes": [
     {
+      "src": "/api/(.*)",
+      "dest": "https://barq-e-insaf-api.vercel.app/api/$1"
+    },
+    {
       "handle": "filesystem"
     },
     {
