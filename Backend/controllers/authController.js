@@ -126,7 +126,7 @@ const login = async (req, res) => {
     }
 
     // Check if 2FA is required (default true unless explicitly false)
-    if (user.two_factor_enabled !== false) {
+    if (user.two_factor_enabled === true) {
       await otpService.generateAndSendOtp({ email: cleanEmail, purpose: 'login_2fa' });
       const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
       const tempToken = jwt.sign(

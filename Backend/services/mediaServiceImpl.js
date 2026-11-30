@@ -268,7 +268,7 @@ class MediaServiceImpl extends MediaService {
       'SELECT two_factor_enabled FROM users WHERE LOWER(email) = $1',
       [mediaEntity.email.toLowerCase()]
     );
-    const twoFactorEnabled = check2FA.rows.length === 0 || check2FA.rows[0].two_factor_enabled !== false;
+    const twoFactorEnabled = check2FA.rows.length > 0 && check2FA.rows[0].two_factor_enabled === true;
 
     if (twoFactorEnabled) {
       const otpService = require('./otpService');
