@@ -52,7 +52,7 @@ export default function AIChatFloatingButton() {
     {
       id: '1',
       sender: 'ai',
-      text: `السلام علیکم!\nI am your Barq-e-Insaf AI Legal Assistant. Ask me any Pakistan legal law question in Urdu, Sindhi, or English!`,
+      text: `السلام علیکم!\nI am your Barq-e-Insaf AI Legal Assistant. Ask me any Pakistan legal law question in Urdu, Sindhi, Roman Urdu, or English!`,
     },
   ]);
 
@@ -397,7 +397,7 @@ export default function AIChatFloatingButton() {
             <View style={styles.inputBar}>
               <TextInput
                 style={styles.textInput}
-                placeholder="Type legal question (Urdu / English)..."
+                placeholder="Type legal question (Urdu / English / Roman Urdu)..."
                 placeholderTextColor="#94a3b8"
                 value={inputText}
                 onChangeText={setInputText}

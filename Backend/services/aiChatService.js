@@ -29,13 +29,16 @@ function getAllKeys() {
   return keys;
 }
 
-// 1. Language Detector (Urdu, Sindhi, Roman Urdu, English)
+// 1. Precision Multi-lingual Language Detector (Urdu, Sindhi, Roman Urdu, English)
 function detectUserLanguage(text) {
   if (!text || !text.trim()) return 'English';
 
+  const trimmed = text.trim();
+
+  // 1. Arabic script detection (Urdu vs Sindhi)
   const arabicPattern = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
-  if (arabicPattern.test(text)) {
-    // Characters unique strictly to Sindhi (NOT present in standard Urdu)
+  if (arabicPattern.test(trimmed)) {
+    // Sindhi exclusive letters (strictly Sindhi - NOT standard Urdu letters)
     // ٻ (\u067B), ڀ (\u0683), ٿ (\u067F), ٺ (\u067D), ڄ (\u0684), ڃ (\u0685), ڌ (\u068C), ڏ (\u068D), ڊ (\u068A), ڍ (\u068F), ڦ (\u06A6), ڳ (\u06B3), ڱ (\u06B1), ڻ (\u06BB), ڪ (\u06AA)
     const sindhiExclusivePattern = /[\u067B\u0683\u067F\u067D\u0684\u0685\u068C\u068D\u068A\u068F\u06A6\u06B3\u06B1\u06BB\u06AA]/;
 
@@ -52,8 +55,7 @@ function detectUserLanguage(text) {
     // Characters exclusive to Urdu
     const urduExclusiveChars = /[\u0679\u0688\u0691\u06BA\u06D2]/;
 
-    const tokens = text.split(/[\s،۔!؟?.,;:'"()[\]{}]+/).filter(Boolean);
-
+    const tokens = trimmed.split(/[\s،۔!؟?.,;:'"()[\]{}]+/).filter(Boolean);
     let sindhiScore = 0;
     let urduScore = 0;
 
@@ -61,9 +63,8 @@ function detectUserLanguage(text) {
       if (sindhiGrammarWords.has(t)) sindhiScore += 3;
       if (urduGrammarWords.has(t)) urduScore += 3;
     }
-
-    if (sindhiExclusivePattern.test(text)) sindhiScore += 5;
-    if (urduExclusiveChars.test(text)) urduScore += 2;
+    if (sindhiExclusivePattern.test(trimmed)) sindhiScore += 5;
+    if (urduExclusiveChars.test(trimmed)) urduScore += 2;
 
     if (sindhiScore > urduScore && sindhiScore >= 3) {
       return 'Sindhi';
@@ -71,32 +72,100 @@ function detectUserLanguage(text) {
     return 'Urdu';
   }
 
-  const romanUrduWords = new Set([
-    'kya', 'kia', 'hai', 'hain', 'hy', 'kaise', 'kaisay', 'mujhe', 'mera', 'meri', 'mere',
-    'apne', 'aap', 'talaq', 'khula', 'nikah', 'shadi', 'bachay', 'bachon', 'custody',
-    'zameen', 'makan', 'property', 'jaidad', 'virasat', 'wirasat', 'hissa', 'adaalat', 'adalat',
-    'court', 'kanoon', 'qanoon', 'tareeqa', 'tarika', 'bataen', 'batao', 'batayein',
-    'karun', 'karoon', 'karen', 'sakta', 'sakti', 'nhi', 'nahi', 'hota', 'hoti',
-    'chahiye', 'chaheye', 'shohar', 'biwi', 'walid', 'bhai', 'behan', 'dawa', 'stay',
-    'intiqal', 'fard', 'registry', 'kabza', 'qabza', 'pe', 'par', 'mein', 'ko',
-    'se', 'sy', 'karna', 'krna', 'hoga', 'hogi', 'bhi', 'haq', 'mehr', 'logon', 'haqooq'
+  // 2. Latin script detection (English vs Roman Urdu)
+  // Strong indicators of English grammar and question structure
+  const englishStopWords = new Set([
+    'the', 'is', 'are', 'was', 'were', 'in', 'on', 'at', 'for', 'to', 'of', 'with', 'by',
+    'from', 'about', 'what', 'which', 'who', 'whom', 'whose', 'where', 'when', 'why', 'how',
+    'can', 'could', 'would', 'should', 'do', 'does', 'did', 'tell', 'give', 'procedure',
+    'requirements', 'rules', 'law', 'laws', 'rights', 'under', 'explained', 'short',
+    'answer', 'details', 'please', 'app', 'used', 'this', 'that', 'between', 'into',
+    'through', 'during', 'before', 'after', 'above', 'below', 'legal', 'case', 'court',
+    'price', 'cost', 'fee', 'file', 'filing', 'process'
   ]);
 
-  const tokens = (text.toLowerCase().match(/\b[a-zA-Z]+\b/g) || []);
-  if (tokens.length > 0) {
-    let matchCount = 0;
-    for (const t of tokens) {
-      if (romanUrduWords.has(t)) matchCount++;
-    }
-    if (matchCount >= 2 || (tokens.length <= 5 && matchCount >= 1)) {
-      return 'Roman Urdu';
-    }
+  // Distinct Roman Urdu grammatical markers (functional syntax words that never occur in English)
+  const romanUrduGrammarMarkers = new Set([
+    'ka', 'ki', 'ke', 'k', 'ko', 'se', 'sy', 'say', 'me', 'mein', 'men', 'mai', 'main',
+    'ne', 'nay', 'par', 'pe', 'pr', 'bhi', 'toh', 'to', 'kya', 'kia', 'hai', 'hain', 'hy', 'he',
+    'tha', 'thi', 'the', 'hoga', 'hogi', 'honge', 'hota', 'hoti', 'hote', 'kaise', 'kese',
+    'kaisay', 'kyun', 'kyu', 'kab', 'kahan', 'kidhar', 'kon', 'kaun', 'batao', 'bataen',
+    'batayein', 'bataiye', 'btao', 'chahiye', 'chaheye', 'chahye', 'karna', 'krna', 'karo',
+    'kro', 'karein', 'karen', 'karta', 'karti', 'mujhe', 'mjhe', 'mera', 'meri', 'mere',
+    'apna', 'apne', 'apni', 'aap', 'tum', 'hum', 'unka', 'unki', 'unke', 'chota', 'choti',
+    'chote', 'mukhtasar', 'sahi', 'galat', 'acha', 'bura', 'tarika', 'tareeqa', 'tarka',
+    'tareeka', 'zaroori', 'zaruri', 'sa', 'si', 'kisi', 'liye', 'lye', 'waqt'
+  ]);
+
+  // Broad Roman Urdu vocabulary (including legal terms common in Urdu conversation)
+  const romanUrduVocabulary = new Set([
+    ...romanUrduGrammarMarkers,
+    'talak', 'talaq', 'shadi', 'nikah', 'bache', 'bachay', 'bachon', 'shohar', 'biwi',
+    'walid', 'bhai', 'behan', 'zameen', 'makan', 'jaidad', 'qabza', 'kabza', 'virasat',
+    'wirasat', 'hissa', 'hissay', 'dawa', 'daawa', 'zamanat', 'thana', 'police', 'wakeel',
+    'vakil', 'khula', 'mehr', 'haq', 'haqooq', 'logon', 'zyada', 'ziada'
+  ]);
+
+  const rawTokens = (trimmed.toLowerCase().match(/\b[a-z]+\b/g) || []);
+  let engCount = 0;
+  let romanGrammarCount = 0;
+  let romanVocabCount = 0;
+
+  for (const t of rawTokens) {
+    if (englishStopWords.has(t)) engCount++;
+    if (romanUrduGrammarMarkers.has(t)) romanGrammarCount++;
+    if (romanUrduVocabulary.has(t)) romanVocabCount++;
+  }
+
+  // If distinct Roman Urdu grammatical markers exist, it's Roman Urdu (e.g., "ka", "ki", "kya", "hai", "batao", "chota sa")
+  if (romanGrammarCount >= 1 && (romanGrammarCount >= engCount || engCount < 3)) {
+    return 'Roman Urdu';
+  }
+
+  // Purely English if English grammatical tokens heavily outweigh Roman Urdu tokens
+  if (engCount > romanVocabCount && engCount >= 2) {
+    return 'English';
+  }
+
+  // If isolated legal terms (like "khula", "talaq") without Roman Urdu grammar, and English words present
+  if (engCount >= 1 && romanGrammarCount === 0) {
+    return 'English';
+  }
+
+  if (romanVocabCount >= 2) {
+    return 'Roman Urdu';
   }
 
   return 'English';
 }
 
-// 2. Clean raw hashes, emojis, and dividers
+// 2. Conciseness / Short Answer Detector
+function detectConciseness(text) {
+  const q = (text || '').toLowerCase();
+  const shortPhrases = [
+    'chota sa', 'choti si', 'chota', 'choti', 'mukhtasar', 'short answer', 'short me', 'short mein',
+    'in short', 'briefly', 'in brief', 'brief', 'summary', 'summarize', '1 line', 'one line',
+    'ek line', 'aik line', '2 lines', 'two lines', 'kam alfaz', 'kam lafzon', 'مختصر', 'چھوٹا سا', 'چھوٹی سی', 'خلاصہ', 'ٿورڙو'
+  ];
+  return shortPhrases.some(p => q.includes(p));
+}
+
+// 3. App Knowledge / Barq-e-Insaf Inquiry Detector
+function isAppInquiry(text) {
+  const q = (text || '').toLowerCase();
+  const appPhrases = [
+    'what is this app', 'about this app', 'app used for', 'about the app', 'app ka kya faida',
+    'app kis liye', 'barq-e-insaf app', 'barq e insaf app', 'app ke bare me', 'app ke baare mein',
+    'how does this app work', 'app info', 'app functionality', 'app kyu banayi', 'app kya karti hai',
+    'app me kya hai', 'app mein kya hai', 'app ka maqsad', 'yeh app kya hai', 'ye app kis liye',
+    'is app ka kya kaam', 'is app ka use', 'what does this app do', 'explain this app', 'app details',
+    'ایہہ ایپ', 'ایپ کس لیے', 'ایپ کا کیا فائدہ', 'ایپ کے بارے میں', 'یہ ایپ کیا ہے', 'ایپ کا مقصد', 'ایپ کیا کرتی ہے',
+    'هيءَ ايپ', 'ايپ ڇا لاءِ آهي', 'ايپ بابت'
+  ];
+  return appPhrases.some(p => q.includes(p));
+}
+
+// 4. Clean raw hashes, emojis, and dividers
 function cleanLegalText(text) {
   if (!text) return '';
 
@@ -117,7 +186,7 @@ function cleanLegalText(text) {
   return processed.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// 3. Greeting checker
+// 5. Greeting checker
 function isBasicGreeting(question) {
   const q = (question || '').toLowerCase().trim();
   const greetings = [
@@ -133,7 +202,7 @@ function isBasicGreeting(question) {
   return false;
 }
 
-// 4. Targeted Statutory Legal Context Matcher (All Languages)
+// 6. Targeted Statutory Legal Context Matcher (All Languages)
 function getStatutoryContext(question) {
   const q = (question || '').toLowerCase();
   const sources = [];
@@ -144,6 +213,22 @@ function getStatutoryContext(question) {
     }
     return false;
   };
+
+  // App Ecosystem Context
+  if (isAppInquiry(question)) {
+    sources.push({
+      id: 'src_app_platform',
+      source: 'Barq-e-Insaf Platform Architecture & Ecosystem Guide',
+      page: 1,
+      snippet: `Barq-e-Insaf Platform Ecosystem Details:
+1. SBC Verified Advocates Network: Connects citizens struggling to find trustworthy legal counsel directly with real, licensed Sindh Bar Council (SBC) verified advocates.
+2. Case Builder: Citizens can build, structure, and document their legal cases step-by-step directly within the app before meeting an advocate.
+3. 100% Free Initial Consultancy: Citizens can browse verified advocates and request consultation sessions. Advocates can review and accept consultancy requests. Initial legal consultancy is completely free of cost for citizens.
+4. Digital Representation Agreement & Attendance Commitment: Both parties execute a legally binding digital agreement upon booking so that citizens must appear at their scheduled consultancy time slot.
+5. NGO & Media Dashboards: Dedicated screens and heatmaps allow NGOs and Media organizations to monitor case ratios and identify regional distribution where specific cases (e.g., family or property disputes) are higher. Citizens can also directly approach NGOs for aid, publicity, and social support.
+6. AI Legal Assistant: Multilingual 24/7 statutory legal guidance assistant specializing in Pakistan laws, primarily focused on Family Law (Nikah, Khula, Talaq, Custody, Child Marriage) and Property/Land Law (Ownership, Mutation, Specific Relief, Succession), as well as Fundamental Constitutional Rights and Civil Procedure.`
+    });
+  }
 
   // 1. Constitutional Rights, Citizen Equality & Fundamental Rights
   if (matches([
@@ -163,7 +248,7 @@ function getStatutoryContext(question) {
   if (matches([
     'خلع', 'طلاق', 'مہر', 'حق مہر', 'فیملی کورٹ', 'نکاح', 'شادی', 'فسخ نکاح', 'نان نفقہ', 'خرچہ', 'عدت',
     'حق مهر', 'فيملي ڪورٽ', 'نڪاح', 'شادي', 'نان نفقو',
-    'khula', 'talaq', 'mehr', 'haq mehr', 'family court', 'nikah', 'shadi', 'dower', 'divorce', 'maintenance', 'kharcha', 'iddat', 'dissolution of marriage'
+    'khula', 'talaq', 'talak', 'mehr', 'haq mehr', 'family court', 'nikah', 'shadi', 'dower', 'divorce', 'maintenance', 'kharcha', 'iddat', 'dissolution of marriage'
   ])) {
     sources.push({
       id: 'src_fam_1',
@@ -216,7 +301,7 @@ function getStatutoryContext(question) {
   // 5. Property, Land Revenue, Mutation (Intiqal), Fard, Registry & Qabza
   if (matches([
     'زمین', 'مکان', 'پراپرٹی', 'جائیداد', 'انتقال', 'فرد', 'رجسٹری', 'قبضہ', 'پٹواری', 'ریونیو', 'فرد ملکیت', 'خسرہ', 'بیعانہ', 'بیع نامہ', 'ہبہ',
-    'زمين', 'مڪان', 'ملڪيت', 'پراپرٽي', 'انتقال', 'فرد', 'رجسٽري', 'قبضو', 'پٽواري', 'ريوينيو',
+    'زمين', 'مڪان', 'ملڪيت', 'پراپرٽي', 'انتقال', 'فرد', 'رجسٽري', 'قبضو', 'پٽواري', 'ريوينيئو',
     'property', 'zameen', 'makan', 'jaidad', 'intiqal', 'fard', 'registry', 'qabza', 'kabza', 'patwari', 'bayana', 'sale deed', 'hiba', 'land dispute'
   ])) {
     sources.push({
@@ -284,7 +369,7 @@ function getStatutoryContext(question) {
   // 9. Criminal Law, Murder, FIR, Fraud & Bail (PPC & CrPC)
   if (matches([
     'قتل', 'دفعہ 302', 'ایف آئی آر', 'ضمانت', 'جرم', 'دھوکہ دہی', 'دفعہ 420', 'چیک باؤنس', 'دفعہ 489', 'دھمکی', 'پی پی سی', 'فوجداری',
-    'ڏوھ', 'ايف آئي آر', 'ڌوڪيبازي', 'چيڪ بائونس', 'ڌمڪي', 'پي پي سي',
+    'ڏوهہ', 'ايف آءِ آر', 'ڌوڪيبازي', 'چيڪ باءُنس', 'ڌمڪي', 'پي پي سي',
     'qatl', 'murder', 'section 302', 'ppc 302', 'fir', 'zamanat', 'bail', '420', 'cheque bounce', '489f', 'police', 'criminal offense', 'fraud'
   ])) {
     sources.push({
@@ -295,7 +380,6 @@ function getStatutoryContext(question) {
     });
   }
 
-  // If question is a greeting or general question with no matched legal statute, return EMPTY array
   return sources;
 }
 
@@ -308,22 +392,55 @@ async function askLegalQuestion({ question, model = 'qwen/qwen3.8-27b', temperat
   }
 
   const targetLanguage = (!language || language === 'Auto-Detect') ? detectUserLanguage(question) : language;
+  const isShortAnswer = detectConciseness(question);
+  const isAppQuestion = isAppInquiry(question);
   const sources = isBasicGreeting(question) ? [] : getStatutoryContext(question);
 
   const contextText = sources.length > 0
     ? sources.map((s, idx) => `[Source ${idx + 1}: ${s.source} | Page ${s.page}]\n${s.snippet}`).join('\n\n---\n\n')
     : 'No specific statutory document pre-attached for this query.';
 
-  const systemPrompt = `You are "Barq-e-Insaf" (برقِ انصاف) - an expert, authoritative AI legal information assistant for Pakistan.
+  let systemPrompt = `You are "Barq-e-Insaf" (برقِ انصاف) - an expert, authoritative AI legal information assistant for Pakistan.
 You assist citizens and legal practitioners with accurate, grounded legal information strictly adhering to the statutory laws of Pakistan.
 
 STRICT LANGUAGE REQUIREMENT:
 The user has asked their question in: **${targetLanguage}**.
-You MUST answer completely and exclusively in **${targetLanguage}**.
-- If **Urdu** (اردو): Answer completely in formal, fluent, respectful Urdu (اردو). Explain legal concepts clearly using proper Pakistani legal Urdu vocabulary (مثلاً: آئینِ پاکستان، دفعہ، فیملی کورٹ، حقِ مہر، نان و نفقہ، دعویٰ). NEVER reply in Sindhi, Hindi, or English when the user asked in Urdu.
-- If **Sindhi** (سنڌي): Answer completely in standard, authentic Sindhi (سنڌي) (مثلاً: پاڪستان جي آئين جو آرٽيڪل، فيملي ڪورٽس ايڪٽ، حق مهر، والدين جو حق). NEVER reply in Urdu or English when the user asked in Sindhi.
-- If **Roman Urdu**: Answer completely in natural, respectful, fluent Roman Urdu (e.g. "Aap Pakistan ke Aeen 1973 ke Article 25 ke mutabiq...").
-- If **English**: Answer in structured, professional English.
+You MUST answer completely and directly in **${targetLanguage}**.
+- If **Roman Urdu**: Answer completely and directly in natural, fluent, respectful Roman Urdu (Urdu written using English/Latin alphabet, e.g. "Khula lene ke liye Family Courts Act, 1964 ke tehat..."). NEVER reply in English, and NEVER output Arabic/Urdu script when Roman Urdu is detected.
+- If **English**: Answer completely in professional, structured English.
+- If **Urdu** (اردو): Answer completely in formal, fluent, respectful Urdu (اردو) script. Explain legal concepts clearly using proper Pakistani legal Urdu vocabulary (مثلاً: آئینِ پاکستان، دفعہ، فیملی کورٹ، حقِ مہر، نان و نفقہ، دعویٰ). NEVER reply in Sindhi or English.
+- If **Sindhi** (سنڌي): Answer completely in standard, authentic Sindhi (سنڌي) script (مثلاً: پاڪستان جي آئين جو آرٽيڪل، فيملي ڪورٽس ايڪٽ، حق مهر، والدين جو حق). NEVER reply in Urdu or English.
+
+ABSOLUTE BEHAVIORAL RULES:
+1. NEVER lecture the user about language.
+2. NEVER say "It appears there is a language mismatch" or mention "system instructions" or "session settings".
+3. NEVER apologize for language or discuss language instructions.
+4. Answer IMMEDIATELY and DIRECTLY in ${targetLanguage}.`;
+
+  if (isShortAnswer) {
+    systemPrompt += `
+
+USER LENGTH REQUIREMENT:
+The user has specifically asked for a SHORT / CONCISE answer (e.g. "chota sa", "short answer", "mukhtasar", "briefly").
+You MUST provide a direct, highly concise answer in 2 to 4 sentences or 3 short bullet points maximum.
+Omit lengthy preambles, historical backgrounds, or unnecessary pleasantries. Directly provide the key legal answer and cited Act/Section.`;
+  }
+
+  if (isAppQuestion) {
+    systemPrompt += `
+
+APP KNOWLEDGE DIRECTIVE:
+The user is asking about the Barq-e-Insaf app/platform.
+Accurately explain the complete Barq-e-Insaf platform ecosystem based on the provided platform documentation:
+1. Connecting citizens struggling to find lawyers with real, licensed Sindh Bar Council (SBC) verified advocates.
+2. Case Builder allowing citizens to build, structure, and document their cases step-by-step.
+3. Initial legal consultancy is 100% FREE OF COST for citizens.
+4. Digital Representation Agreement signed by both citizen and lawyer upon booking so the citizen is committed to appearing at the booked time slot.
+5. NGO & Media dashboards with live case ratio statistics and heatmaps so they can monitor regional case densities (where which cases are higher), and citizens can directly approach them for help.
+6. AI Legal Assistant providing statutory legal knowledge on Family and Property laws.`;
+  }
+
+  systemPrompt += `
 
 ZERO-HALLUCINATION & CITATION RULES:
 1. Ground your answer in the relevant statutory context whenever applicable.
@@ -356,6 +473,7 @@ ${question}`;
   }
 
   let lastError = null;
+  const maxTokensLimit = isShortAnswer ? 220 : 380;
 
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
@@ -369,7 +487,7 @@ ${question}`;
         body: JSON.stringify({
           model: model || 'qwen/qwen3.8-27b',
           temperature: temperature || 0.3,
-          max_tokens: 500,
+          max_tokens: maxTokensLimit,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userMessage }
@@ -408,6 +526,8 @@ ${question}`;
 module.exports = {
   askLegalQuestion,
   detectUserLanguage,
+  detectConciseness,
+  isAppInquiry,
   cleanLegalText,
   getStatutoryContext
 };
