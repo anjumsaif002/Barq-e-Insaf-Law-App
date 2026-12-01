@@ -594,75 +594,77 @@ export default function CaseRequests() {
         onRequestClose={() => setAgreementModalVisible(false)}
       >
         <View style={modalStyles.overlay}>
-          <View style={modalStyles.container}>
-            <Text style={modalStyles.title}>Digital Representation Agreement</Text>
-            <Text style={modalStyles.subtitle}>
-              Propose appointment slots and apply your digital signature for client {agreementTargetReq?.citizenName || agreementTargetReq?.name}.
-            </Text>
+          <View style={[modalStyles.container, { maxHeight: '90%' }]}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={modalStyles.title}>Digital Representation Agreement</Text>
+              <Text style={modalStyles.subtitle}>
+                Propose appointment slots and apply your digital signature for client {agreementTargetReq?.citizenName || agreementTargetReq?.name}.
+              </Text>
 
-            <Text style={modalStyles.sectionLabel}>Sindh Bar Council Retainer Terms:</Text>
-            <TextInput
-              style={[modalStyles.input, { minHeight: 65 }]}
-              value={agreementTerms}
-              onChangeText={setAgreementTerms}
-              multiline
-              numberOfLines={3}
-            />
+              <Text style={modalStyles.sectionLabel}>Sindh Bar Council Retainer Terms:</Text>
+              <TextInput
+                style={[modalStyles.input, { minHeight: 84 }]}
+                value={agreementTerms}
+                onChangeText={setAgreementTerms}
+                multiline
+                numberOfLines={4}
+              />
 
-            <Text style={modalStyles.sectionLabel}>Offer 3 Consultation Time Slots:</Text>
-            <TextInput
-              style={[modalStyles.input, { minHeight: 38, marginBottom: 6 }]}
-              value={slot1}
-              onChangeText={setSlot1}
-              placeholder="Slot 1 (e.g. Tomorrow 10:30 AM)"
-            />
-            <TextInput
-              style={[modalStyles.input, { minHeight: 38, marginBottom: 6 }]}
-              value={slot2}
-              onChangeText={setSlot2}
-              placeholder="Slot 2 (e.g. Tomorrow 02:30 PM)"
-            />
-            <TextInput
-              style={[modalStyles.input, { minHeight: 38, marginBottom: 12 }]}
-              value={slot3}
-              onChangeText={setSlot3}
-              placeholder="Slot 3 (e.g. Next Working Day 11:00 AM)"
-            />
+              <Text style={modalStyles.sectionLabel}>Offer 3 Consultation Time Slots:</Text>
+              <TextInput
+                style={[modalStyles.input, { minHeight: 38, marginBottom: 6 }]}
+                value={slot1}
+                onChangeText={setSlot1}
+                placeholder="Slot 1 (e.g. Tomorrow 10:30 AM)"
+              />
+              <TextInput
+                style={[modalStyles.input, { minHeight: 38, marginBottom: 6 }]}
+                value={slot2}
+                onChangeText={setSlot2}
+                placeholder="Slot 2 (e.g. Tomorrow 02:30 PM)"
+              />
+              <TextInput
+                style={[modalStyles.input, { minHeight: 38, marginBottom: 12 }]}
+                value={slot3}
+                onChangeText={setSlot3}
+                placeholder="Slot 3 (e.g. Next Working Day 11:00 AM)"
+              />
 
-            <Text style={modalStyles.sectionLabel}>Advocate Digital Finger Signature *</Text>
-            <Text style={{ fontSize: 11, color: 'rgba(255,235,215,0.7)', marginBottom: 4 }}>
-              Sign with your finger below to seal this representation proposal:
-            </Text>
-            <FingerSignaturePad
-              signerRole="Advocate"
-              signerName={lawyerProfile.name || 'Advocate'}
-              onSignatureChange={setLawyerDrawnPaths}
-              height={130}
-            />
+              <Text style={modalStyles.sectionLabel}>Advocate Digital Finger Signature *</Text>
+              <Text style={{ fontSize: 11, color: 'rgba(255,235,215,0.7)', marginBottom: 4 }}>
+                Sign with your finger below to seal this representation proposal:
+              </Text>
+              <FingerSignaturePad
+                signerRole="Advocate"
+                signerName={lawyerProfile.name || 'Advocate'}
+                onSignatureChange={setLawyerDrawnPaths}
+                height={130}
+              />
 
-            <View style={modalStyles.btnRow}>
-              <TouchableOpacity
-                style={modalStyles.cancelBtn}
-                onPress={() => setAgreementModalVisible(false)}
-                disabled={actionInProgress}
-              >
-                <Text style={modalStyles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
+              <View style={modalStyles.btnRow}>
+                <TouchableOpacity
+                  style={modalStyles.cancelBtn}
+                  onPress={() => setAgreementModalVisible(false)}
+                  disabled={actionInProgress}
+                >
+                  <Text style={modalStyles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[modalStyles.confirmDeclineBtn, { backgroundColor: '#FF9500' }]}
-                onPress={handleConfirmSendAgreement}
-                disabled={actionInProgress}
-              >
-                {actionInProgress ? (
-                  <ActivityIndicator color="#0A0502" size="small" />
-                ) : (
-                  <Text style={[modalStyles.confirmDeclineText, { color: '#0A0502' }]}>
-                    Sign & Send Agreement
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+                <TouchableOpacity
+                  style={[modalStyles.confirmDeclineBtn, { backgroundColor: '#FF9500' }]}
+                  onPress={handleConfirmSendAgreement}
+                  disabled={actionInProgress}
+                >
+                  {actionInProgress ? (
+                    <ActivityIndicator color="#0A0502" size="small" />
+                  ) : (
+                    <Text style={[modalStyles.confirmDeclineText, { color: '#0A0502' }]}>
+                      Sign & Send Agreement
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>

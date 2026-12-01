@@ -236,7 +236,7 @@ export default function LandingScreen() {
               {
                 id: 'feature-1',
                 title: t('landing.feature1Title', 'Multilingual AI Legal Research'),
-                desc: t('landing.feature1Desc', 'Get instant responses in Urdu, Sindhi, and English for PPC, property disputes, and labor rights.'),
+                desc: t('landing.feature1Desc', 'Get instant responses in Urdu, Sindhi, and English for Property and Family Pakistani Laws.'),
                 icon: require('../assets/images/img1.png'),
                 bgColor: 'rgba(255, 152, 0, 0.15)',
               },
@@ -250,7 +250,7 @@ export default function LandingScreen() {
               {
                 id: 'feature-3',
                 title: t('landing.feature3Title', 'Digital signatures signing'),
-                desc: t('landing.feature3Desc', 'Sign Vakalatnama representation agreements securely with encrypted digital touch signatures.'),
+                desc: t('landing.feature3Desc', 'Consultation agreements securely with encrypted digital touch signatures.'),
                 icon: require('../assets/images/img3.png'),
                 bgColor: 'rgba(234, 88, 12, 0.15)',
               },

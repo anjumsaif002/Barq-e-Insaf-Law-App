@@ -74,6 +74,7 @@ export default function CaseDetail() {
   const [evidenceList, setEvidenceList] = useState(caseData && Array.isArray(caseData.evidence) ? caseData.evidence : []);
   const [previewImageUri, setPreviewImageUri] = useState(null);
   const [isAddingEvidence, setIsAddingEvidence] = useState(false);
+  const [showVaultModal, setShowVaultModal] = useState(false);
 
   // Synchronize case data when store updates
   useEffect(() => {
@@ -811,110 +812,79 @@ export default function CaseDetail() {
           )}
         </View>
 
-        {/* ── PROMINENT ATTACHED EVIDENCE & DOCUMENTS ── */}
-        <View style={[styles.evidenceSection, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
-          <View style={styles.evidenceSectionHeader}>
-            <Text style={[styles.sectionTitle, !isDarkMode && { color: theme.sectionHeader }]}>
-              Attached Evidence ({evidenceList.length} {evidenceList.length === 1 ? 'file' : 'files'})
-            </Text>
-            <TouchableOpacity
-              style={styles.addEvidenceSmallBtn}
-              onPress={handlePickImage}
-              disabled={isAddingEvidence}
-            >
-              <Text style={styles.addEvidenceSmallBtnText}>+ Photo</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.addEvidenceSmallBtn, { borderColor: '#38BDF8' }]}
-              onPress={handlePickDocument}
-              disabled={isAddingEvidence}
-            >
-              <Text style={[styles.addEvidenceSmallBtnText, { color: '#38BDF8' }]}>+ PDF / Doc</Text>
-            </TouchableOpacity>
-          </View>
-
-          {evidenceList && evidenceList.length > 0 ? (
-            <View style={styles.evidenceGrid}>
-              {evidenceList.map((ev, index) => {
-                const isPhoto = ev.fileType === 'Photo' || ev.type === 'Photo' || (ev.uri && !ev.uri.toLowerCase().endsWith('.pdf'));
-                const fileUri = ev.uri || ev.fileUri;
-
-                return (
-                  <View key={ev.id || index} style={[styles.evidenceCard, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
-                    {editMode && (
-                      <TouchableOpacity
-                        style={styles.deleteEvidenceBtn}
-                        onPress={() => handleRemoveEvidence(index)}
-                      >
-                        <Text style={styles.deleteEvidenceBtnText}>X</Text>
-                      </TouchableOpacity>
-                    )}
-
-                    {isPhoto && fileUri ? (
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        onPress={() => setPreviewImageUri(fileUri)}
-                      >
-                        <Image
-                          source={{ uri: fileUri }}
-                          style={styles.evidenceImageThumb}
-                          resizeMode="cover"
-                        />
-                      </TouchableOpacity>
-                    ) : (
-                      <TouchableOpacity
-                        style={styles.evidenceDocThumb}
-                        activeOpacity={0.85}
-                        onPress={() => {
-                          if (fileUri) {
-                            Linking.openURL(fileUri).catch(() => {
-                              Alert.alert('Evidence Document', `Encrypted Vault Document: ${ev.title || 'Document'}`);
-                            });
-                          } else {
-                            Alert.alert('Evidence Document', `Vault Document: ${ev.title || 'Document'}`);
-                          }
-                        }}
-                      >
-                        <View style={styles.pdfBadgeIcon}>
-                          <Text style={styles.pdfBadgeText}>PDF</Text>
-                        </View>
-                        <Text style={{ fontSize: 10, color: isDarkMode ? 'rgba(255,255,255,0.7)' : theme.textSecondary }}>Tap to Open</Text>
-                      </TouchableOpacity>
-                    )}
-
-                    <View style={styles.evidenceCardBody}>
-                      <Text style={[styles.evidenceCardTitle, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={1}>
-                        {ev.title || ev.name || 'Evidence Item'}
-                      </Text>
-                      <Text style={[styles.evidenceCardMeta, !isDarkMode && { color: theme.textMuted }]}>
-                        {ev.fileType || ev.type || 'Document'} · {ev.fileSize || ev.size || '1.0 MB'}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          ) : (
-            <View style={[styles.noEvidenceBox, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
-              <Text style={[styles.noEvidenceText, !isDarkMode && { color: theme.textMuted }]}>
-                No evidence attached yet. Tap "+ Photo" or "+ PDF / Doc" above to attach documents or photos directly from your phone.
+        {/* ── EVIDENCE VAULT TRIGGER BUTTON (HIDES RAW FILES BEHIND PRIVATE VAULT) ── */}
+        <TouchableOpacity
+          style={[
+            styles.evidenceSection,
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderColor: evidenceList.length > 0 ? '#22C55E' : (isDarkMode ? 'rgba(255, 160, 40, 0.35)' : theme.cardBorder),
+            },
+            !isDarkMode && { backgroundColor: theme.cardBg },
+          ]}
+          onPress={() => setShowVaultModal(true)}
+          activeOpacity={0.82}
+        >
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Text style={[styles.sectionTitle, { marginBottom: 0 }, !isDarkMode && { color: theme.sectionHeader }]}>
+                Evidence Vault
               </Text>
+              <View
+                style={{
+                  backgroundColor: evidenceList.length > 0 ? 'rgba(34, 197, 94, 0.18)' : 'rgba(255, 149, 0, 0.16)',
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: evidenceList.length > 0 ? '#22C55E' : 'rgba(255, 149, 0, 0.4)',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: '800',
+                    color: evidenceList.length > 0 ? '#4ADE80' : '#FFA726',
+                  }}
+                >
+                  {evidenceList.length > 0 ? `${evidenceList.length} SECURED` : 'PRIVATE'}
+                </Text>
+              </View>
             </View>
-          )}
-        </View>
+            <Text style={{ fontSize: 11.5, color: isDarkMode ? 'rgba(255, 220, 180, 0.72)' : theme.textSecondary, lineHeight: 16 }}>
+              {evidenceList.length > 0
+                ? `${evidenceList.length} encrypted ${evidenceList.length === 1 ? 'file' : 'files'} stored privately. Tap to view or add more.`
+                : 'Private encrypted storage. Tap to open vault and attach photos or PDFs.'}
+            </Text>
+          </View>
+          <View
+            style={{
+              backgroundColor: '#FF9500',
+              paddingHorizontal: 13,
+              paddingVertical: 9,
+              borderRadius: 10,
+            }}
+          >
+            <Text style={{ color: '#0A0502', fontSize: 11.5, fontWeight: '900' }}>
+              Open Vault
+            </Text>
+          </View>
+        </TouchableOpacity>
 
         {/* ── METADATA INFO ── */}
         <View style={[styles.infoSection, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
           <Text style={[styles.sectionTitle, !isDarkMode && { color: theme.sectionHeader }]}>Filing Details</Text>
-          <View style={styles.infoRow}>
+          <View style={[styles.infoRow, !isDarkMode && { borderBottomColor: theme.divider }]}>
             <Text style={[styles.infoLabel, !isDarkMode && { color: theme.textMuted }]}>Filing Date</Text>
             <Text style={[styles.infoValue, !isDarkMode && { color: theme.textPrimary }]}>{caseData.filingDate || 'November 20, 2026'}</Text>
           </View>
-          <View style={styles.infoRow}>
+          <View style={[styles.infoRow, !isDarkMode && { borderBottomColor: theme.divider }]}>
             <Text style={[styles.infoLabel, !isDarkMode && { color: theme.textMuted }]}>Jurisdiction</Text>
             <Text style={[styles.infoValue, !isDarkMode && { color: theme.textPrimary }]}>{translateDistrict(caseData.district || 'Sindh')}</Text>
           </View>
-          <View style={styles.infoRow}>
+          <View style={[styles.infoRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
             <Text style={[styles.infoLabel, !isDarkMode && { color: theme.textMuted }]}>Court</Text>
             <Text style={[styles.infoValue, !isDarkMode && { color: theme.textPrimary }]}>{caseData.court || 'District Court'}</Text>
           </View>
@@ -976,7 +946,7 @@ export default function CaseDetail() {
               )}
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.cancelBtn}
+              style={[styles.cancelBtn, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}
               onPress={() => {
                 setEditedTitle(caseData.title);
                 setEditedDesc(caseData.description);
@@ -987,16 +957,16 @@ export default function CaseDetail() {
               }}
               disabled={isSavingCase}
             >
-              <Text style={styles.cancelBtnText}>Cancel</Text>
+              <Text style={[styles.cancelBtnText, !isDarkMode && { color: theme.textPrimary }]}>Cancel</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <TouchableOpacity
-            style={styles.updateBtn}
+            style={[styles.updateBtn, !isDarkMode && { backgroundColor: theme.cardBg, borderColor: theme.accent }]}
             onPress={() => setEditMode(true)}
             activeOpacity={0.85}
           >
-            <Text style={styles.updateBtnText}>Edit Case Details & Evidence</Text>
+            <Text style={[styles.updateBtnText, !isDarkMode && { color: theme.accent }]}>Edit Case Details & Evidence</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
@@ -1004,9 +974,169 @@ export default function CaseDetail() {
       {/* Shared bottom navigation */}
       <BottomNavBar role="citizen" activeTab="cases" />
 
-      {/* ── FULL SCREEN PHOTO PREVIEW MODAL ── */}
+      {/* ── DEDICATED PRIVATE EVIDENCE VAULT MODAL ── */}
       <Modal
-        visible={Boolean(previewImageUri)}
+        visible={showVaultModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => {
+          setPreviewImageUri(null);
+          setShowVaultModal(false);
+        }}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: isDarkMode ? '#0C0502' : theme.bg }}>
+          {/* Vault Header Bar */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              paddingVertical: 14,
+              borderBottomWidth: 1,
+              borderBottomColor: isDarkMode ? 'rgba(255, 170, 60, 0.22)' : theme.divider,
+              backgroundColor: isDarkMode ? 'rgba(25, 12, 5, 0.95)' : theme.cardBg,
+            }}
+          >
+            <View>
+              <Text style={{ fontSize: 18, fontWeight: '900', color: isDarkMode ? '#FFF5E8' : theme.textPrimary }}>
+                Evidence Vault
+              </Text>
+              <Text style={{ fontSize: 11, color: '#FF9500', fontWeight: '700' }}>
+                Encrypted Private Storage · {evidenceList.length} {evidenceList.length === 1 ? 'File' : 'Files'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                setPreviewImageUri(null);
+                setShowVaultModal(false);
+              }}
+              style={{
+                backgroundColor: '#FF9500',
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 8,
+              }}
+            >
+              <Text style={{ color: '#0A0502', fontSize: 12, fontWeight: '900' }}>
+                Done
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }}>
+              <TouchableOpacity
+                style={[styles.addEvidenceSmallBtn, { flex: 1, justifyContent: 'center', paddingVertical: 11 }]}
+                onPress={handlePickImage}
+                disabled={isAddingEvidence}
+              >
+                <Text style={[styles.addEvidenceSmallBtnText, { fontSize: 12.5 }]}>+ Add Photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.addEvidenceSmallBtn, { flex: 1, justifyContent: 'center', paddingVertical: 11, borderColor: '#38BDF8', backgroundColor: 'rgba(56, 189, 248, 0.14)' }]}
+                onPress={handlePickDocument}
+                disabled={isAddingEvidence}
+              >
+                <Text style={[styles.addEvidenceSmallBtnText, { fontSize: 12.5, color: '#38BDF8' }]}>+ Add PDF / Doc</Text>
+              </TouchableOpacity>
+            </View>
+
+            {isAddingEvidence && (
+              <View style={{ paddingVertical: 12, alignItems: 'center' }}>
+                <ActivityIndicator color="#FF9500" />
+                <Text style={{ fontSize: 11, color: isDarkMode ? 'rgba(255, 220, 180, 0.65)' : theme.textMuted, marginTop: 4 }}>
+                  Encrypting and attaching file...
+                </Text>
+              </View>
+            )}
+
+            {evidenceList && evidenceList.length > 0 ? (
+              <View style={styles.evidenceGrid}>
+                {evidenceList.map((ev, index) => {
+                  const isPhoto = ev.fileType === 'Photo' || ev.type === 'Photo' || (ev.uri && !ev.uri.toLowerCase().endsWith('.pdf'));
+                  const fileUri = ev.uri || ev.fileUri;
+
+                  return (
+                    <View key={ev.id || index} style={[styles.evidenceCard, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
+                      <TouchableOpacity
+                        style={styles.deleteEvidenceBtn}
+                        onPress={() => handleRemoveEvidence(index)}
+                      >
+                        <Text style={styles.deleteEvidenceBtnText}>X</Text>
+                      </TouchableOpacity>
+
+                      {isPhoto && fileUri ? (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => setPreviewImageUri(fileUri)}
+                        >
+                          <Image
+                            source={{ uri: fileUri }}
+                            style={styles.evidenceImageThumb}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          style={styles.evidenceDocThumb}
+                          activeOpacity={0.85}
+                          onPress={() => {
+                            if (fileUri) {
+                              Linking.openURL(fileUri).catch(() => {
+                                Alert.alert('Evidence Document', `Encrypted Vault Document: ${ev.title || 'Document'}`);
+                              });
+                            } else {
+                              Alert.alert('Evidence Document', `Vault Document: ${ev.title || 'Document'}`);
+                            }
+                          }}
+                        >
+                          <View style={styles.pdfBadgeIcon}>
+                            <Text style={styles.pdfBadgeText}>PDF</Text>
+                          </View>
+                          <Text style={{ fontSize: 10, color: isDarkMode ? 'rgba(255,255,255,0.7)' : theme.textSecondary }}>Tap to Open</Text>
+                        </TouchableOpacity>
+                      )}
+
+                      <View style={styles.evidenceCardBody}>
+                        <Text style={[styles.evidenceCardTitle, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={1}>
+                          {ev.title || ev.name || 'Evidence Item'}
+                        </Text>
+                        <Text style={[styles.evidenceCardMeta, !isDarkMode && { color: theme.textMuted }]}>
+                          {ev.fileType || ev.type || 'Document'} · {ev.fileSize || ev.size || '1.0 MB'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={[styles.noEvidenceBox, !isDarkMode && { backgroundColor: theme.surface, borderColor: theme.surfaceBorder }]}>
+                <Text style={[styles.noEvidenceText, !isDarkMode && { color: theme.textMuted }]}>
+                  Your vault is currently empty. Tap "+ Add Photo" or "+ Add PDF / Doc" above to securely attach evidence files.
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+
+          {/* Inline Photo Preview Overlay inside Vault Modal so nested Modals never conflict */}
+          {Boolean(previewImageUri) && (
+            <View style={[styles.fullImageOverlay, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 }]}>
+              <TouchableOpacity
+                style={styles.fullImageCloseBtn}
+                onPress={() => setPreviewImageUri(null)}
+              >
+                <Text style={styles.fullImageCloseText}>Close</Text>
+              </TouchableOpacity>
+              <Image source={{ uri: previewImageUri }} style={styles.fullImage} />
+            </View>
+          )}
+        </SafeAreaView>
+      </Modal>
+
+      {/* ── FULL SCREEN PHOTO PREVIEW MODAL (WHEN TRIGGERED OUTSIDE VAULT) ── */}
+      <Modal
+        visible={!showVaultModal && Boolean(previewImageUri)}
         transparent={true}
         animationType="fade"
         onRequestClose={() => setPreviewImageUri(null)}

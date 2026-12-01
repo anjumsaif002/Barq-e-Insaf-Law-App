@@ -29,6 +29,7 @@ export default StyleSheet.create({
     fontWeight: '800',
     color: '#FFF5E8',
     flex: 1,
+    marginRight: 8,
     letterSpacing: -0.2,
   },
   activeBadge: {
@@ -73,7 +74,7 @@ export default StyleSheet.create({
   caseFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
@@ -81,7 +82,12 @@ export default StyleSheet.create({
   },
   caseFooterText: {
     fontSize: 11,
-    color: 'rgba(255, 220, 180, 0.5)',
+    fontWeight: '700',
+    color: '#FFB74D',
+  },
+  arrowIcon: {
+    width: 14,
+    height: 10,
   },
   emptyText: {
     color: 'rgba(255, 220, 180, 0.5)',

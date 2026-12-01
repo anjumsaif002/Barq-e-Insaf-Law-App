@@ -20,23 +20,23 @@ import { useAppTheme } from '../context/ThemeContext';
  * Tapping opens the Barq-e-Insaf Language Selection Modal.
  */
 export default function LanguageFloatingButton() {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const { isDark } = useAppTheme();
   const { openLanguageModal } = useLanguageModal();
 
   const currentLang = i18n?.language || 'en';
 
-  const getBadgeConfig = () => {
+  const getLanguageWord = () => {
     if (currentLang === 'ur') {
-      return { label: 'Urdu', native: 'اردو' };
+      return t('common.language', 'زبان');
     }
     if (currentLang === 'sd') {
-      return { label: 'Sindhi', native: 'سنڌي' };
+      return t('common.language', 'ٻولي');
     }
-    return { label: 'English', native: 'English' };
+    return t('common.language', 'Language');
   };
 
-  const badge = getBadgeConfig();
+  const pillLabel = getLanguageWord();
 
   return (
     <View style={styles.floatingContainer} pointerEvents="box-none">
@@ -64,7 +64,7 @@ export default function LanguageFloatingButton() {
               style={styles.langIcon}
               resizeMode="contain"
             />
-            <Text style={styles.labelText}>{badge.native}</Text>
+            <Text style={[styles.labelText, !isDark && { color: '#FFFFFF' }]}>{pillLabel}</Text>
           </View>
         </LinearGradient>
       </TouchableOpacity>
@@ -101,8 +101,8 @@ const styles = StyleSheet.create({
     }),
   },
   gradient: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
@@ -110,16 +110,16 @@ const styles = StyleSheet.create({
   innerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
   },
   langIcon: {
-    width: 20,
-    height: 20,
+    width: 17,
+    height: 17,
   },
   labelText: {
     color: '#FFB800',
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '800',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
 });

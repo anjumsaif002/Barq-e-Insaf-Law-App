@@ -741,11 +741,13 @@ class LawyerServiceImpl extends LawyerService {
         l.name as lawyer_name,
         l.sbc_number as lawyer_sbc,
         l.phone as lawyer_phone,
-        l.office_address as lawyer_address
+        l.office_address as lawyer_address,
+        lu.email as lawyer_email
       FROM cases c
       LEFT JOIN users u ON c.citizen_id = u.id
       LEFT JOIN citizens ct ON (ct.user_id = c.citizen_id OR ct.id = c.citizen_id)
       LEFT JOIN lawyers l ON (c.lawyer_id = l.id OR l.id = $1)
+      LEFT JOIN users lu ON l.user_id = lu.id
       WHERE (c.lawyer_id = $1 OR (c.lawyer_id = $2 AND $2 IS NOT NULL)) AND LOWER(c.status) = 'active'
       ORDER BY c.created_at DESC
     `;
@@ -819,15 +821,16 @@ class LawyerServiceImpl extends LawyerService {
         vaultAccessGranted: isVaultGranted,
         evidence: attachedEv,
         digitalSignature: apt && apt.lawyer_signed ? {
-          certificateId: `SBC-${apt.id}-2026`,
+          certificateId: `AG-${apt.id}-2026`,
           signedName: apt.lawyer_signature || r.lawyer_name || 'Advocate',
           sbcLicense: apt.lawyer_sbc || r.lawyer_sbc || 'SBC Verified',
           signedAt: apt.lawyer_signed_at ? new Date(apt.lawyer_signed_at).toLocaleDateString('en-GB') : 'Verified',
           consultancyTime: apt.appointment_time || 'Scheduled Slot',
           chamberAddress: r.lawyer_address || 'Sindh High Court Bar Chambers',
           lawyerPhone: r.lawyer_phone || '',
-          lawyerEmail: '',
-          signatureType: 'verified',
+          lawyerEmail: r.lawyer_email || '',
+          drawnPaths: Array.isArray(apt.lawyer_signature_svg) ? apt.lawyer_signature_svg : [],
+          signatureType: Array.isArray(apt.lawyer_signature_svg) && apt.lawyer_signature_svg.length > 0 ? 'drawn' : 'verified',
         } : null,
         createdAt: r.created_at,
       };

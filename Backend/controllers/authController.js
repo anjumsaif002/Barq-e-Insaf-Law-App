@@ -7,6 +7,17 @@ const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret', { expiresIn: '30d' });
 };
 
+const validateStrongPassword = (pwd) => {
+  if (!pwd) return 'Password is required.';
+  if (pwd.length < 8) return 'Password must be at least 8 characters long.';
+  if (!/[a-z]/.test(pwd)) return 'Password must contain at least one lowercase letter (a-z).';
+  if (!/[0-9]/.test(pwd)) return 'Password must contain at least one number (0-9).';
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pwd)) {
+    return 'Password must contain at least one special character (!@#...).';
+  }
+  return null;
+};
+
 function maskEmail(email) {
   if (!email) return '';
   const parts = email.split('@');
@@ -223,10 +234,21 @@ const verifyOtp = async (req, res) => {
     const cleanEmail = email.trim().toLowerCase();
 
     const result = await otpService.verifyOtp({ email: cleanEmail, otp, purpose });
-    return res.status(200).json({
+    const responsePayload = {
       success: true,
       message: result.message,
-    });
+    };
+
+    if (purpose === 'password_reset') {
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      responsePayload.resetToken = jwt.sign(
+        { email: cleanEmail, purpose: 'password_reset', otpVerified: true },
+        secret,
+        { expiresIn: '15m' }
+      );
+    }
+
+    return res.status(200).json(responsePayload);
   } catch (error) {
     console.error('verifyOtp error:', error);
     return res.status(error.statusCode || 400).json({
@@ -430,24 +452,45 @@ const forgotPassword = async (req, res) => {
 // POST /api/auth/reset-password
 const resetPassword = async (req, res) => {
   try {
-    const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword) {
+    const { email, otp, resetToken, newPassword } = req.body;
+    if (!email || !newPassword || (!otp && !resetToken)) {
       return res.status(400).json({
         success: false,
-        message: 'Email, verification code, and new password are required.',
+        message: 'Email, verified session or code, and new password are required.',
       });
     }
-    if (newPassword.length < 8) {
+
+    const passwordErr = validateStrongPassword(newPassword);
+    if (passwordErr) {
       return res.status(400).json({
         success: false,
-        message: 'Password must be at least 8 characters long.',
+        message: passwordErr,
       });
     }
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // Verify OTP
-    await otpService.verifyOtp({ email: cleanEmail, otp, purpose: 'password_reset' });
+    if (resetToken) {
+      const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || 'barqeinsaf-secret';
+      let decoded;
+      try {
+        decoded = jwt.verify(resetToken, secret);
+      } catch (jwtErr) {
+        return res.status(401).json({
+          success: false,
+          message: 'Password reset session expired. Please verify your code again.',
+        });
+      }
+      if (!decoded.otpVerified || decoded.purpose !== 'password_reset' || decoded.email !== cleanEmail) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid password reset authorization token.',
+        });
+      }
+    } else {
+      // Direct fallback verification if otp provided without pre-verification token
+      await otpService.verifyOtp({ email: cleanEmail, otp, purpose: 'password_reset' });
+    }
 
     // Hash new password
     const salt = await bcrypt.genSalt(10);

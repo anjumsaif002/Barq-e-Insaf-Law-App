@@ -296,13 +296,16 @@ export default function LoginScreen() {
     currentRole: '',
   });
 
-  // Forgot password modal state (2-step recovery)
+  // Forgot password modal state (3-step recovery: 1 = email, 2 = verify OTP, 3 = set new password)
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotStep, setForgotStep] = useState(1); // 1 = enter email, 2 = enter otp & new password
+  const [forgotStep, setForgotStep] = useState(1);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotResetToken, setForgotResetToken] = useState('');
   const [forgotNewPass, setForgotNewPass] = useState('');
   const [forgotConfirmPass, setForgotConfirmPass] = useState('');
+  const [showForgotNewPass, setShowForgotNewPass] = useState(false);
+  const [showForgotConfirmPass, setShowForgotConfirmPass] = useState(false);
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState('');
@@ -318,12 +321,17 @@ export default function LoginScreen() {
       return;
     }
     setForgotError('');
+    setForgotSuccess('');
     setForgotLoading(true);
 
     try {
       const res = await api.post('/auth/forgot-password', {
         email: forgotEmail.trim().toLowerCase(),
       });
+      setForgotOtp('');
+      setForgotResetToken('');
+      setForgotNewPass('');
+      setForgotConfirmPass('');
       setForgotStep(2);
       setForgotSuccess(res.data?.message || 'A 6-digit recovery code has been sent to your email.');
     } catch (err) {
@@ -333,13 +341,40 @@ export default function LoginScreen() {
     }
   };
 
-  const handleCompletePasswordReset = async () => {
+  const handleVerifyForgotCode = async () => {
     if (!forgotOtp.trim() || forgotOtp.trim().length < 6) {
       setForgotError('Please enter the 6-digit verification code.');
       return;
     }
-    if (!forgotNewPass || forgotNewPass.length < 8) {
-      setForgotError('New password must be at least 8 characters long.');
+
+    setForgotError('');
+    setForgotLoading(true);
+
+    try {
+      const res = await api.post('/auth/verify-otp', {
+        email: forgotEmail.trim().toLowerCase(),
+        otp: forgotOtp.trim(),
+        purpose: 'password_reset',
+      });
+
+      setForgotResetToken(res.data?.resetToken || '');
+      setForgotSuccess('Security code verified! Create your new strong password.');
+      setForgotStep(3);
+    } catch (err) {
+      setForgotError(err.response?.data?.message || err.message || 'Invalid or expired verification code.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleCompletePasswordReset = async () => {
+    const passError = validatePassword(forgotNewPass);
+    if (passError) {
+      setForgotError(passError);
+      return;
+    }
+    if (!forgotConfirmPass) {
+      setForgotError('Please confirm your new password.');
       return;
     }
     if (forgotNewPass !== forgotConfirmPass) {
@@ -353,6 +388,7 @@ export default function LoginScreen() {
     try {
       const res = await api.post('/auth/reset-password', {
         email: forgotEmail.trim().toLowerCase(),
+        resetToken: forgotResetToken,
         otp: forgotOtp.trim(),
         newPassword: forgotNewPass,
       });
@@ -377,8 +413,11 @@ export default function LoginScreen() {
     setForgotStep(1);
     setForgotEmail('');
     setForgotOtp('');
+    setForgotResetToken('');
     setForgotNewPass('');
     setForgotConfirmPass('');
+    setShowForgotNewPass(false);
+    setShowForgotConfirmPass(false);
     setForgotLoading(false);
     setForgotError('');
     setForgotSuccess('');
@@ -603,9 +642,12 @@ export default function LoginScreen() {
     if (!phone.trim()) newErrors.phone = 'Phone number is required.';
     if (!district.trim()) newErrors.district = 'District is required.';
     if (!email.trim()) newErrors.email = 'Email address is required.';
-    if (!password) newErrors.password = 'Password is required.';
-    if (password.length < 8) newErrors.password = 'Password must be at least 8 characters.';
-    if (retypePass && password !== retypePass) newErrors.retypePass = 'Passwords do not match.';
+    const passError = validatePassword(password);
+    if (passError) newErrors.password = passError;
+    if (currentRole !== 'admin') {
+      if (!retypePass) newErrors.retypePass = 'Please confirm your password.';
+      else if (password !== retypePass) newErrors.retypePass = 'Passwords do not match.';
+    }
 
     if (currentRole === 'lawyer') {
       if (!sbcNumber.trim()) newErrors.sbcNumber = 'SBC Bar License Number is required.';
@@ -1239,7 +1281,7 @@ export default function LoginScreen() {
           </View>
         </SafeAreaView>
 
-        {/* ── FORGOT PASSWORD MODAL ── */}
+        {/* ── FORGOT PASSWORD MODAL (3-STEP: EMAIL -> VERIFY CODE -> SET NEW PASSWORD) ── */}
         <Modal
           visible={showForgotModal}
           transparent={true}
@@ -1247,150 +1289,275 @@ export default function LoginScreen() {
           onRequestClose={closeForgotModal}
         >
           <View style={styles.forgotModalOverlay}>
-            <View style={styles.forgotModalCard}>
-              <View style={styles.forgotModalHeader}>
-                <Text style={styles.forgotModalTitle}>{t('auth.resetPassword', 'Reset Password')}</Text>
-                <TouchableOpacity onPress={closeForgotModal} style={styles.forgotCloseBtn}>
-                  <Text style={styles.forgotCloseText}>X</Text>
-                </TouchableOpacity>
-              </View>
-
-              {forgotStep === 1 ? (
-                <>
-                  <Text style={styles.forgotModalSubtitle}>
-                    {t('auth.resetDesc', 'Enter your registered email address to receive a 6-digit password reset security code.')}
+            <View style={[styles.forgotModalCard, { maxHeight: '90%' }]}>
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                <View style={styles.forgotModalHeader}>
+                  <Text style={styles.forgotModalTitle}>
+                    {forgotStep === 1
+                      ? t('auth.resetPassword', 'Reset Password')
+                      : forgotStep === 2
+                      ? 'Verify Recovery Code'
+                      : 'Set New Password'}
                   </Text>
-                  
-                  <Text style={[styles.inputLabel, { marginTop: 16 }]}>{t('auth.emailLabel', 'Email Address').toUpperCase()}</Text>
-                  <TextInput
-                    style={[styles.input, { color: '#FFFFFF', borderBottomColor: '#FF9500' }]}
-                    placeholder={t('auth.emailPlaceholder', 'user@barqeinsaf.pk')}
-                    placeholderTextColor="rgba(255, 238, 220, 0.65)"
-                    value={forgotEmail}
-                    onChangeText={(tVal) => {
-                      setForgotEmail(tVal);
-                      if (forgotError) setForgotError('');
-                    }}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoFocus
-                  />
-                  {forgotError ? (
-                    <Text style={[styles.errorText, { marginTop: 6 }]}>{forgotError}</Text>
-                  ) : null}
+                  <TouchableOpacity onPress={closeForgotModal} style={styles.forgotCloseBtn}>
+                    <Text style={styles.forgotCloseText}>X</Text>
+                  </TouchableOpacity>
+                </View>
 
-                  <View style={styles.forgotBtnRow}>
-                    <TouchableOpacity 
-                      style={styles.forgotCancelBtn}
-                      onPress={closeForgotModal}
-                      disabled={forgotLoading}
-                    >
-                      <Text style={styles.forgotCancelText}>{t('common.cancel', 'Cancel')}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                      style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
+                {forgotStep === 1 ? (
+                  <>
+                    <Text style={styles.forgotModalSubtitle}>
+                      {t('auth.resetDesc', 'Enter your registered email address to receive a 6-digit password reset security code.')}
+                    </Text>
+
+                    <Text style={[styles.inputLabel, { marginTop: 16 }]}>{t('auth.emailLabel', 'Email Address').toUpperCase()}</Text>
+                    <TextInput
+                      style={[styles.input, { color: '#FFFFFF', borderBottomColor: '#FF9500' }]}
+                      placeholder={t('auth.emailPlaceholder', 'user@barqeinsaf.pk')}
+                      placeholderTextColor="rgba(255, 238, 220, 0.65)"
+                      value={forgotEmail}
+                      onChangeText={(tVal) => {
+                        setForgotEmail(tVal);
+                        if (forgotError) setForgotError('');
+                      }}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoFocus
+                    />
+                    {forgotError ? (
+                      <Text style={[styles.errorText, { marginTop: 6 }]}>{forgotError}</Text>
+                    ) : null}
+
+                    <View style={styles.forgotBtnRow}>
+                      <TouchableOpacity
+                        style={styles.forgotCancelBtn}
+                        onPress={closeForgotModal}
+                        disabled={forgotLoading}
+                      >
+                        <Text style={styles.forgotCancelText}>{t('common.cancel', 'Cancel')}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
+                        onPress={handleSendResetCode}
+                        disabled={forgotLoading}
+                      >
+                        {forgotLoading ? (
+                          <ActivityIndicator size="small" color="#0A0402" />
+                        ) : (
+                          <Text style={styles.forgotSubmitText}>Send Recovery Code</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                ) : forgotStep === 2 ? (
+                  <>
+                    <Text style={styles.forgotModalSubtitle}>
+                      Enter the 6-digit verification code sent to {forgotEmail.trim()} to continue.
+                    </Text>
+
+                    {forgotSuccess ? (
+                      <Text style={{ color: '#22c55e', fontSize: 11.5, fontWeight: '700', marginTop: 8 }}>
+                        {forgotSuccess}
+                      </Text>
+                    ) : null}
+
+                    <Text style={[styles.inputLabel, { marginTop: 14 }]}>6-DIGIT VERIFICATION CODE</Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        {
+                          color: '#FFFFFF',
+                          borderBottomColor: '#FF9500',
+                          fontSize: 22,
+                          fontWeight: '900',
+                          letterSpacing: 8,
+                          textAlign: 'center',
+                        },
+                      ]}
+                      placeholder="123456"
+                      placeholderTextColor="rgba(255, 238, 220, 0.4)"
+                      value={forgotOtp}
+                      onChangeText={(v) => {
+                        setForgotOtp(v.replace(/[^0-9]/g, '').slice(0, 6));
+                        if (forgotError) setForgotError('');
+                      }}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      autoFocus
+                    />
+
+                    <TouchableOpacity
                       onPress={handleSendResetCode}
                       disabled={forgotLoading}
+                      style={{ alignSelf: 'flex-end', marginTop: 8 }}
                     >
-                      {forgotLoading ? (
-                        <ActivityIndicator size="small" color="#0A0402" />
-                      ) : (
-                        <Text style={styles.forgotSubmitText}>Send Recovery Code</Text>
-                      )}
+                      <Text style={{ color: config.color || '#FF9500', fontSize: 12, fontWeight: '700' }}>
+                        Resend Code
+                      </Text>
                     </TouchableOpacity>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.forgotModalSubtitle}>
-                    Enter the 6-digit security code sent to {forgotEmail.trim()} and choose your new password.
-                  </Text>
 
-                  {forgotSuccess ? (
-                    <Text style={{ color: '#22c55e', fontSize: 11.5, fontWeight: '700', marginTop: 8 }}>
-                      {forgotSuccess}
+                    {forgotError ? (
+                      <Text style={[styles.errorText, { marginTop: 8 }]}>{forgotError}</Text>
+                    ) : null}
+
+                    <View style={styles.forgotBtnRow}>
+                      <TouchableOpacity
+                        style={styles.forgotCancelBtn}
+                        onPress={() => {
+                          setForgotError('');
+                          setForgotSuccess('');
+                          setForgotStep(1);
+                        }}
+                        disabled={forgotLoading}
+                      >
+                        <Text style={styles.forgotCancelText}>Back</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
+                        onPress={handleVerifyForgotCode}
+                        disabled={forgotLoading}
+                      >
+                        {forgotLoading ? (
+                          <ActivityIndicator size="small" color="#0A0402" />
+                        ) : (
+                          <Text style={styles.forgotSubmitText}>Verify Code</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.forgotModalSubtitle}>
+                      Code verified for {forgotEmail.trim()}. Choose a strong new password matching all security requirements.
                     </Text>
-                  ) : null}
 
-                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>6-DIGIT VERIFICATION CODE</Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      {
-                        color: '#FFFFFF',
-                        borderBottomColor: '#FF9500',
-                        fontSize: 20,
-                        fontWeight: '900',
-                        letterSpacing: 6,
-                        textAlign: 'center',
-                      },
-                    ]}
-                    placeholder="123456"
-                    placeholderTextColor="rgba(255, 238, 220, 0.4)"
-                    value={forgotOtp}
-                    onChangeText={(v) => {
-                      setForgotOtp(v.replace(/[^0-9]/g, '').slice(0, 6));
-                      if (forgotError) setForgotError('');
-                    }}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    autoFocus
-                  />
+                    {forgotSuccess ? (
+                      <Text style={{ color: '#22c55e', fontSize: 11.5, fontWeight: '700', marginTop: 6 }}>
+                        {forgotSuccess}
+                      </Text>
+                    ) : null}
 
-                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>NEW PASSWORD</Text>
-                  <TextInput
-                    style={[styles.input, { color: '#FFFFFF', borderBottomColor: '#FF9500' }]}
-                    placeholder="At least 8 characters"
-                    placeholderTextColor="rgba(255, 238, 220, 0.65)"
-                    value={forgotNewPass}
-                    onChangeText={(v) => {
-                      setForgotNewPass(v);
-                      if (forgotError) setForgotError('');
-                    }}
-                    secureTextEntry
-                    autoCapitalize="none"
-                  />
+                    <Text style={[styles.inputLabel, { marginTop: 14 }]}>NEW PASSWORD</Text>
+                    <View style={[styles.passwordRow, { borderBottomColor: '#FF9500' }]}>
+                      <TextInput
+                        style={[styles.input, { flex: 1, borderBottomWidth: 0, color: '#FFFFFF' }]}
+                        placeholder="Enter strong new password"
+                        placeholderTextColor="rgba(255, 238, 220, 0.65)"
+                        value={forgotNewPass}
+                        onChangeText={(v) => {
+                          setForgotNewPass(v);
+                          if (forgotError) setForgotError('');
+                        }}
+                        secureTextEntry={!showForgotNewPass}
+                        autoCapitalize="none"
+                        autoFocus
+                      />
+                      <TouchableOpacity onPress={() => setShowForgotNewPass(!showForgotNewPass)} style={styles.eyeBtn}>
+                        <Image
+                          source={showForgotNewPass ? require('../assets/images/show.png') : require('../assets/images/hide.png')}
+                          style={{ width: 22, height: 22, tintColor: config.color || '#FFB800' }}
+                          resizeMode="contain"
+                        />
+                      </TouchableOpacity>
+                    </View>
 
-                  <Text style={[styles.inputLabel, { marginTop: 14 }]}>CONFIRM NEW PASSWORD</Text>
-                  <TextInput
-                    style={[styles.input, { color: '#FFFFFF', borderBottomColor: '#FF9500' }]}
-                    placeholder="Re-type new password"
-                    placeholderTextColor="rgba(255, 238, 220, 0.65)"
-                    value={forgotConfirmPass}
-                    onChangeText={(v) => {
-                      setForgotConfirmPass(v);
-                      if (forgotError) setForgotError('');
-                    }}
-                    secureTextEntry
-                    autoCapitalize="none"
-                  />
+                    {forgotNewPass.length > 0 && (() => {
+                      const fs = getPasswordStrength(forgotNewPass);
+                      return (
+                        <View style={styles.strengthWrap}>
+                          <View style={styles.strengthTrack}>
+                            <View style={[styles.strengthFill, { width: fs.width, backgroundColor: fs.color }]} />
+                          </View>
+                          <Text style={[styles.strengthLabel, { color: fs.color }]}>{fs.label}</Text>
+                        </View>
+                      );
+                    })()}
 
-                  {forgotError ? (
-                    <Text style={[styles.errorText, { marginTop: 8 }]}>{forgotError}</Text>
-                  ) : null}
+                    <View style={styles.requirementsBox}>
+                      <Text style={styles.requirementsTitle}>{t('auth.passwordCriteria', 'Password criteria:')}</Text>
+                      {[
+                        { label: t('auth.charRequirement', 'At least 8 characters'), pass: forgotNewPass.length >= 8 },
+                        { label: t('auth.lowercaseRequirement', 'One lowercase letter (a-z)'), pass: /[a-z]/.test(forgotNewPass) },
+                        { label: t('auth.numberRequirement', 'One number (0-9)'), pass: /[0-9]/.test(forgotNewPass) },
+                        { label: t('auth.symbolRequirement', 'One special symbol (!@#...)'), pass: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(forgotNewPass) },
+                      ].map((req, i) => (
+                        <Text
+                          key={i}
+                          style={[
+                            styles.requirementItem,
+                            { color: req.pass ? '#22c55e' : 'rgba(255, 230, 205, 0.45)' },
+                          ]}
+                        >
+                          {req.pass ? '[x]' : '[-]'} {req.label}
+                        </Text>
+                      ))}
+                    </View>
 
-                  <View style={styles.forgotBtnRow}>
-                    <TouchableOpacity 
-                      style={styles.forgotCancelBtn}
-                      onPress={() => setForgotStep(1)}
-                      disabled={forgotLoading}
-                    >
-                      <Text style={styles.forgotCancelText}>Back</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                      style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
-                      onPress={handleCompletePasswordReset}
-                      disabled={forgotLoading}
-                    >
-                      {forgotLoading ? (
-                        <ActivityIndicator size="small" color="#0A0402" />
-                      ) : (
-                        <Text style={styles.forgotSubmitText}>Reset Password</Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </>
-              )}
+                    <Text style={[styles.inputLabel, { marginTop: 14 }]}>CONFIRM NEW PASSWORD</Text>
+                    <View style={[styles.passwordRow, { borderBottomColor: '#FF9500' }]}>
+                      <TextInput
+                        style={[styles.input, { flex: 1, borderBottomWidth: 0, color: '#FFFFFF' }]}
+                        placeholder="Re-type new password"
+                        placeholderTextColor="rgba(255, 238, 220, 0.65)"
+                        value={forgotConfirmPass}
+                        onChangeText={(v) => {
+                          setForgotConfirmPass(v);
+                          if (forgotError) setForgotError('');
+                        }}
+                        secureTextEntry={!showForgotConfirmPass}
+                        autoCapitalize="none"
+                      />
+                      <TouchableOpacity onPress={() => setShowForgotConfirmPass(!showForgotConfirmPass)} style={styles.eyeBtn}>
+                        <Image
+                          source={showForgotConfirmPass ? require('../assets/images/show.png') : require('../assets/images/hide.png')}
+                          style={{ width: 22, height: 22, tintColor: config.color || '#FFB800' }}
+                          resizeMode="contain"
+                        />
+                      </TouchableOpacity>
+                    </View>
+
+                    {forgotConfirmPass.length > 0 && (
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          marginTop: 6,
+                          fontWeight: '600',
+                          color: forgotNewPass === forgotConfirmPass ? '#22c55e' : '#ef4444',
+                        }}
+                      >
+                        {forgotNewPass === forgotConfirmPass
+                          ? t('auth.passwordsMatch', 'Passwords match')
+                          : t('auth.passwordsDoNotMatch', 'Passwords do not match')}
+                      </Text>
+                    )}
+
+                    {forgotError ? (
+                      <Text style={[styles.errorText, { marginTop: 8 }]}>{forgotError}</Text>
+                    ) : null}
+
+                    <View style={styles.forgotBtnRow}>
+                      <TouchableOpacity
+                        style={styles.forgotCancelBtn}
+                        onPress={closeForgotModal}
+                        disabled={forgotLoading}
+                      >
+                        <Text style={styles.forgotCancelText}>{t('common.cancel', 'Cancel')}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.forgotSubmitBtn, { backgroundColor: config.color || '#FF9500' }]}
+                        onPress={handleCompletePasswordReset}
+                        disabled={forgotLoading}
+                      >
+                        {forgotLoading ? (
+                          <ActivityIndicator size="small" color="#0A0402" />
+                        ) : (
+                          <Text style={styles.forgotSubmitText}>Reset Password</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+              </ScrollView>
             </View>
           </View>
         </Modal>

@@ -14,7 +14,7 @@ import { downloadConsultationCertificate } from '../../utils/certificateGenerato
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
-import { useMockStore, activeCases, caseRequests } from './MockStore';
+import { useMockStore, activeCases, caseRequests, lawyerProfile } from './MockStore';
 import AppHeader from '../../components/AppHeader';
 import BottomNavBar from '../../components/BottomNavBar';
 import { useAppNavigation } from '../../hooks/useAppNavigation';
@@ -29,8 +29,8 @@ export default function CaseDetail() {
   useAppNavigation({ isHome: false, homeRoute: '/(lawyer)/MyCases' });
 
   // Find case in active cases or pending requests
-  const activeCase = activeCases.find((c) => c.id === caseId);
-  const requestCase = caseRequests.find((c) => c.id === caseId);
+  const activeCase = activeCases.find((c) => String(c.id) === String(caseId));
+  const requestCase = caseRequests.find((c) => String(c.id) === String(caseId));
   const caseData = activeCase || requestCase;
 
   if (!caseData) {
@@ -93,7 +93,7 @@ export default function CaseDetail() {
           citizenName: caseData.clientName || caseData.name,
         },
         consultation: {
-          id: sig?.certificateId?.replace('SBC-', '') || caseData.id,
+          id: sig?.certificateId?.replace(/^(SBC-|AG-)/i, '') || caseData.id,
           caseId: caseData.id,
           appointmentTime: sig?.consultancyTime,
           lawyerSignature: sig?.signedName,
@@ -101,10 +101,11 @@ export default function CaseDetail() {
           citizenName: caseData.clientName || caseData.name,
         },
         lawyer: {
-          name: sig?.signedName || 'Advocate',
-          sbc: sig?.sbcLicense || 'SBC Verified',
-          phone: sig?.lawyerPhone,
-          address: sig?.chamberAddress,
+          name: sig?.signedName || lawyerProfile.name || 'Advocate',
+          sbc: sig?.sbcLicense || lawyerProfile.sbc || 'SBC Verified',
+          phone: sig?.lawyerPhone || lawyerProfile.phone,
+          email: sig?.lawyerEmail || lawyerProfile.email,
+          address: sig?.chamberAddress || lawyerProfile.address,
         },
         citizen: {
           name: caseData.clientName || caseData.name,
@@ -163,7 +164,7 @@ export default function CaseDetail() {
                   Digital Signature & Consultancy Confirmed
                 </Text>
                 <Text style={styles.sigCertificateId}>
-                  Certificate #{sig.certificateId} · Verified Legal Agreement
+                  SBC License: {sig.sbcLicense || lawyerProfile.sbc || 'SBC Verified'} · Agreement #{String(sig.certificateId || '').replace(/^SBC-/i, 'AG-')}
                 </Text>
               </View>
             </View>
@@ -209,7 +210,9 @@ export default function CaseDetail() {
             {/* Contact details shared */}
             <View style={styles.sharedContactBox}>
               <Text style={styles.sharedContactTitle}>Contact Shared with Citizen:</Text>
-              <Text style={styles.sharedContactText}>Phone: {sig.lawyerPhone} · Email: {sig.lawyerEmail}</Text>
+              <Text style={styles.sharedContactText}>
+                Phone: {sig.lawyerPhone || lawyerProfile.phone || 'Not provided'} · Email: {sig.lawyerEmail || lawyerProfile.email || 'Not provided'}
+              </Text>
               {sig.notes && (
                 <Text style={styles.sharedNotesText}>Instructions: "{sig.notes}"</Text>
               )}
@@ -342,7 +345,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 16,
     gap: 14,
-    paddingBottom: 36,
+    paddingBottom: 120,
   },
 
   // DIGITAL SIGNATURE CERTIFICATE CARD
@@ -470,6 +473,25 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 200, 150, 0.7)',
     fontStyle: 'italic',
     marginTop: 2,
+  },
+  downloadCertBtn: {
+    backgroundColor: '#B8860B',
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#D4AF37',
+    gap: 8,
+  },
+  downloadCertBtnText: {
+    color: '#0A0502',
+    fontSize: 12.5,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
 
   // REGULAR CARDS

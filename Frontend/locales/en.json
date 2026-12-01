@@ -24,7 +24,8 @@
     "requests": "Requests",
     "cases": "Cases",
     "identityProtected": "100% Identity Protected · CNIC & Phone Concealed",
-    "reDownload": " Re-Download File"
+    "reDownload": " Re-Download File",
+    "language": "Language"
   },
   "splash": {
     "tagline": "Smart Decisions for Legal Matters"

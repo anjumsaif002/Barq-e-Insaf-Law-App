@@ -62,7 +62,7 @@ export default function MyCases() {
               onPress={() => handleCasePress(c.id)}
             >
               <View style={styles.caseTop}>
-                <Text style={[styles.caseTitle, !isDarkMode && { color: theme.textPrimary }]}>{c.title}</Text>
+                <Text style={[styles.caseTitle, !isDarkMode && { color: theme.textPrimary }]} numberOfLines={2}>{c.title}</Text>
                 <Text style={[styles.activeBadge, !isDarkMode && { backgroundColor: 'rgba(22, 163, 74, 0.12)', color: '#15803D', borderColor: 'rgba(22, 163, 74, 0.35)' }]}>
                   {c.status ? c.status.toUpperCase() : 'ACTIVE'}
                 </Text>
@@ -83,7 +83,7 @@ export default function MyCases() {
                   <Text style={[styles.caseFooterText, !isDarkMode && { color: theme.accent }]}>Tap to view case details</Text>
                   <Image
                     source={require('../../assets/images/arrow.png')}
-                    style={[styles.arrowIcon, !isDarkMode && { tintColor: theme.accent }]}
+                    style={[{ width: 14, height: 10 }, styles.arrowIcon, !isDarkMode && { tintColor: theme.accent }]}
                     resizeMode="contain"
                   />
                 </View>
